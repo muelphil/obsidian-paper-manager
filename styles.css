@@ -1838,39 +1838,3 @@ table.pm-status-table {
 	}
 }
 
-/* ONE-TIME rename dialog (src/dev/one-time-rename.ts): delete this block up to the end-marker with it. */
-.pm-rename-list {
-	max-height: 45vh;
-	overflow-y: auto;
-	margin: 8px 0;
-	border: 1px solid var(--background-modifier-border);
-	border-radius: var(--radius-m);
-}
-.pm-rename-row {
-	padding: 6px 10px;
-	border-bottom: 1px solid var(--background-modifier-border);
-	font-size: var(--font-ui-small);
-}
-.pm-rename-row:last-child { border-bottom: none; }
-.pm-rename-old { color: var(--text-muted); }
-.pm-rename-new { color: var(--text-normal); }
-.pm-rename-more { padding: 6px 10px; color: var(--text-faint); font-size: var(--font-ui-smaller); }
-.pm-rename-warning {
-	display: flex;
-	gap: 8px;
-	align-items: flex-start;
-	margin: 8px 0;
-	padding: 8px 12px;
-	border-radius: var(--radius-m);
-	background: rgba(var(--color-orange-rgb), 0.12);
-	color: var(--text-normal);
-	font-size: var(--font-ui-small);
-}
-.pm-rename-warning-icon {
-	display: inline-flex;
-	flex: none;
-	color: var(--color-orange);
-	padding-top: 1px;
-}
-.pm-rename-warning-icon .svg-icon { width: 16px; height: 16px; }
-/* end ONE-TIME rename dialog */

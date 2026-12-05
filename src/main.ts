@@ -15,7 +15,6 @@ import { registerBibtex } from "./features/bibtex";
 import { registerChecklistSync } from "./features/checklist";
 import { registerCollections } from "./features/collections";
 import { registerDeletePaper } from "./features/delete-paper";
-import { registerRename } from "./dev/one-time-rename"; // ONE-TIME: delete with src/dev/one-time-rename.ts
 import { registerDocumentImport } from "./features/document-import";
 import { openExport } from "./features/export";
 import { findPdfs, registerFindPdf } from "./features/find-pdf";
@@ -61,7 +60,6 @@ export default class PaperManagerPlugin extends Plugin {
 		registerFindPdf(this);
 		registerPanels(this);
 		registerDeletePaper(this);
-		registerRename(this); // ONE-TIME: delete with src/dev/one-time-rename.ts
 		registerPromptFileTracking(this);
 		this.mcp = registerMcp(this);
 		this.registerCommands();
