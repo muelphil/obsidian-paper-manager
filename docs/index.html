@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<title>Paper Manager++ for Obsidian</title>
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta name="description" content="Organize, import and summarize scientific papers in Obsidian.">
+	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/docsify@4/lib/themes/vue.css">
+	<style>
+		:root { --theme-color: #7c5cff; --content-max-width: 820px; }
+		.markdown-section table { display: table; width: 100%; }
+		.markdown-section code { white-space: pre-wrap; }
+	</style>
+</head>
+<body>
+	<div id="app">Loading…</div>
+	<script>
+		window.$docsify = {
+			name: "Paper Manager++",
+			repo: "https://github.com/muelphil/obsidian-paper-manager",
+			loadSidebar: true,
+			alias: { "/.*/_sidebar.md": "/_sidebar.md" },
+			relativePath: true,
+			subMaxLevel: 2,
+			auto2top: true,
+			search: { placeholder: "Search the docs", depth: 3 },
+		};
+	</script>
+	<script src="https://cdn.jsdelivr.net/npm/docsify@4/lib/docsify.min.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/docsify@4/lib/plugins/search.min.js"></script>
+</body>
+</html>

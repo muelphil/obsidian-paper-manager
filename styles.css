@@ -1,0 +1,1876 @@
+/* Paper Manager — all classes are prefixed with pm- */
+
+/* ---------- Shared: pills, stars, icon buttons ---------- */
+
+.pm-pill {
+	--pm-pill-color: var(--interactive-accent);
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 1px 8px;
+	border: 1px solid var(--pm-pill-color);
+	border-radius: 999px;
+	color: var(--pm-pill-color);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.5;
+	white-space: nowrap;
+	cursor: pointer;
+	user-select: none;
+}
+.pm-pill:hover {
+	background-color: color-mix(in srgb, var(--pm-pill-color) 12%, transparent);
+}
+.pm-pill.is-tinted {
+	background-color: color-mix(in srgb, var(--pm-pill-color) 14%, transparent);
+}
+.pm-pill.is-selected {
+	/* Tinted, not solid: stays readable for bright tag colors. */
+	background-color: color-mix(in srgb, var(--pm-pill-color) 32%, transparent);
+	color: var(--text-normal);
+	font-weight: var(--font-semibold);
+}
+.pm-pill-x {
+	font-weight: 600;
+	opacity: 0.85;
+	cursor: pointer;
+}
+.pm-pill-x:hover {
+	opacity: 1;
+}
+
+.pm-status-pill {
+	display: inline-block;
+	padding: 1px 9px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 999px;
+	font-size: var(--font-ui-smaller);
+	line-height: 1.5;
+	white-space: nowrap;
+	user-select: none;
+}
+.pm-status-pill.has-color {
+	border-color: var(--pm-status-color);
+	color: var(--pm-status-color);
+	background-color: color-mix(in srgb, var(--pm-status-color) 14%, transparent);
+}
+.pm-status-pill.is-empty {
+	color: var(--text-faint);
+	border-style: dashed;
+}
+.pm-status-pill.is-clickable {
+	cursor: pointer;
+}
+.pm-status-pill.is-clickable:hover {
+	filter: brightness(1.15);
+}
+
+.pm-stars {
+	display: inline-flex;
+	align-items: center;
+	gap: 1px;
+}
+.pm-star {
+	display: inline-flex;
+	color: var(--text-faint);
+	cursor: pointer;
+}
+.pm-star .svg-icon {
+	width: 15px;
+	height: 15px;
+}
+.pm-star.is-filled {
+	color: var(--color-yellow);
+}
+.pm-star.is-filled .svg-icon {
+	fill: currentColor;
+}
+.pm-stars:hover .pm-star {
+	color: var(--color-yellow);
+}
+.pm-stars .pm-star:hover ~ .pm-star {
+	color: var(--text-faint);
+}
+.pm-stars .pm-star:hover ~ .pm-star .svg-icon {
+	fill: none;
+}
+
+.pm-icon-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 5px;
+	height: auto;
+	box-shadow: none;
+	background: none;
+}
+.pm-icon-button-icon {
+	display: inline-flex;
+}
+.pm-icon-button-label {
+	font-size: var(--font-ui-smaller);
+}
+
+/* ---------- Base view: layout ---------- */
+
+.pm-view {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+}
+.pm-table-scroll {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: auto;
+}
+
+/* ---------- Base view: filter bar ---------- */
+
+.pm-bar {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 8px 10px;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+.pm-bar-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+.pm-search {
+	position: relative;
+	flex: 1 1 220px;
+	max-width: 420px;
+}
+.pm-search-icon {
+	position: absolute;
+	left: 8px;
+	top: 50%;
+	transform: translateY(-50%);
+	display: inline-flex;
+	color: var(--text-faint);
+	pointer-events: none;
+}
+.pm-search-icon .svg-icon {
+	width: 14px;
+	height: 14px;
+}
+input.pm-search-input {
+	width: 100%;
+	padding-left: 28px;
+}
+.pm-bar-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: var(--input-height);
+	padding: 0 10px;
+	font-size: var(--font-ui-small);
+}
+.pm-bar-button > span {
+	display: inline-flex;
+}
+.pm-bar-button .svg-icon {
+	width: 14px;
+	height: 14px;
+}
+.pm-saved-views {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.pm-saved-view.is-active {
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+.pm-count {
+	margin-left: auto;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	white-space: nowrap;
+}
+.pm-collection {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 24px;
+	padding: 0 9px;
+	border: 1px solid transparent;
+	border-radius: 6px;
+	box-shadow: none;
+	background: var(--background-secondary);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+.pm-collection > span {
+	display: inline-flex;
+}
+.pm-collection .svg-icon {
+	width: 13px;
+	height: 13px;
+}
+.pm-collection.is-active {
+	border-color: var(--interactive-accent);
+	color: var(--text-normal);
+	background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+}
+.pm-collections,
+.pm-active-filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+.pm-active-filters {
+	margin-left: auto;
+}
+.pm-collection-add {
+	padding: 0 6px;
+	background: none;
+}
+.pm-collection-info {
+	display: inline-flex;
+	color: var(--text-faint);
+	cursor: help;
+}
+.pm-collection-info .svg-icon {
+	width: 14px;
+	height: 14px;
+}
+.pm-collection.is-drop-target {
+	border: 1px dashed var(--interactive-accent);
+	background: color-mix(in srgb, var(--interactive-accent) 25%, transparent);
+	color: var(--text-normal);
+}
+.pm-clear {
+	height: 22px;
+	padding: 0 8px;
+	box-shadow: none;
+	background: none;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+/* ---------- Base view: table ---------- */
+
+.pm-table {
+	table-layout: fixed;
+	border-collapse: separate;
+	border-spacing: 0;
+	font-size: var(--font-ui-small);
+}
+.pm-table th,
+.pm-table td {
+	padding: 6px 8px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	text-align: left;
+	vertical-align: top;
+	/* Cells wrap so that titles are always fully visible. */
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+.pm-table thead th {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	background: var(--background-primary);
+	color: var(--text-muted);
+	font-weight: var(--font-medium);
+	vertical-align: middle;
+	white-space: nowrap;
+}
+.pm-th {
+	position: relative;
+}
+.pm-th-label {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	cursor: pointer;
+	user-select: none;
+}
+.pm-th-label:hover,
+.pm-th.is-sorted .pm-th-label {
+	color: var(--text-normal);
+}
+.pm-sort-icon {
+	display: inline-flex;
+}
+.pm-sort-icon .svg-icon {
+	width: 13px;
+	height: 13px;
+}
+.pm-resizer {
+	position: absolute;
+	top: 0;
+	right: -3px;
+	width: 7px;
+	height: 100%;
+	cursor: col-resize;
+	z-index: 3;
+}
+.pm-resizer:hover,
+.pm-resizer.is-dragging {
+	background: linear-gradient(to right, transparent 2px, var(--interactive-accent) 2px, var(--interactive-accent) 5px, transparent 5px);
+}
+.pm-table .pm-cell-check,
+.pm-table .pm-cell-menu {
+	padding-left: 6px;
+	padding-right: 4px;
+	text-align: center;
+}
+.pm-table .pm-cell-check input[type="checkbox"] {
+	margin: 2px 0 0;
+}
+.pm-row:hover td {
+	background: var(--background-modifier-hover);
+}
+.pm-row.is-selected td {
+	background: color-mix(in srgb, var(--interactive-accent) 10%, transparent);
+}
+.pm-row .pm-cell-menu .pm-icon-button {
+	opacity: 0.35;
+}
+.pm-row:hover .pm-cell-menu .pm-icon-button {
+	opacity: 1;
+}
+.pm-title {
+	font-weight: var(--font-medium);
+	text-decoration: none;
+}
+.pm-title:hover {
+	text-decoration: underline;
+}
+.pm-tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+.pm-cell-pdf {
+	text-align: center;
+}
+.pm-cell-pdf > .pm-pdf {
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	margin: 0 auto;
+}
+.pm-pdf.is-missing {
+	color: var(--text-faint);
+	padding: 3px 0;
+}
+.pm-pdf.is-missing .svg-icon {
+	width: 16px;
+	height: 16px;
+}
+.pm-row.is-drop-target td {
+	background: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+}
+.pm-empty {
+	padding: 24px 8px;
+	color: var(--text-muted);
+	text-align: center;
+}
+
+.pm-group td {
+	position: sticky;
+	background: var(--background-secondary);
+	font-weight: var(--font-semibold);
+	vertical-align: middle;
+}
+.pm-group-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	cursor: pointer;
+	user-select: none;
+}
+.pm-group-chevron {
+	display: inline-flex;
+	color: var(--text-muted);
+}
+.pm-group-count {
+	padding: 0 6px;
+	border-radius: 999px;
+	background: var(--background-modifier-border);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-normal);
+}
+
+.pm-selection-bar {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+.pm-selection-spacer {
+	flex: 1 1 auto;
+}
+.pm-selection-count {
+	padding-right: 8px;
+	color: var(--text-normal);
+}
+.pm-table thead th.pm-selection-th {
+	padding-top: 2px;
+	padding-bottom: 2px;
+}
+
+/* ---------- Note bar (inside paper notes) ---------- */
+
+.pm-note-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin: 4px 0 12px;
+	padding: 5px 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 8px;
+	background: var(--background-secondary);
+	font-family: var(--font-interface);
+	cursor: default;
+}
+.pm-note-bar-separator {
+	align-self: stretch;
+	width: 1px;
+	background: var(--background-modifier-border);
+}
+.pm-note-bar .pm-icon-button {
+	color: var(--text-muted);
+}
+.pm-note-bar .pm-icon-button:hover {
+	color: var(--text-normal);
+}
+/* In Live Preview the bar sits in the editor column and must match its width. */
+.markdown-source-view.is-readable-line-width .cm-sizer > .pm-note-bar {
+	width: 100%;
+	max-width: var(--file-line-width);
+	margin-left: auto;
+	margin-right: auto;
+}
+
+/* ---------- Settings ---------- */
+
+.pm-settings-swatch {
+	display: inline-block;
+	width: 14px;
+	height: 14px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 50%;
+}
+.pm-settings-view .setting-item-info {
+	display: none;
+}
+.pm-settings-view .setting-item-control {
+	flex-wrap: wrap;
+	justify-content: flex-start;
+}
+.pm-settings-view input[type="text"] {
+	width: 130px;
+}
+
+/* ---------- Suggestions ---------- */
+
+.pm-suggest-icon-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.pm-suggest-icon {
+	display: inline-flex;
+}
+
+/* ---------- Background job (status bar) ---------- */
+
+.pm-job-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	cursor: pointer;
+}
+.pm-job-status-icon {
+	display: inline-flex;
+}
+.pm-job-status-icon .svg-icon {
+	width: 13px;
+	height: 13px;
+}
+.pm-job-status.is-running .pm-job-status-icon .svg-icon,
+.pm-import-item.is-running .pm-import-item-icon .svg-icon {
+	animation: pm-spin 1.2s linear infinite;
+}
+@keyframes pm-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+/* ---------- Import dialog ---------- */
+
+.pm-import-modal {
+	width: min(900px, 92vw);
+}
+.pm-import-steps {
+	display: flex;
+	gap: 18px;
+	margin-bottom: 12px;
+	color: var(--text-faint);
+	font-size: var(--font-ui-small);
+}
+.pm-import-step.is-active {
+	color: var(--text-accent);
+	font-weight: var(--font-semibold);
+}
+textarea.pm-import-text {
+	width: 100%;
+	resize: vertical;
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-small);
+}
+.pm-import-hint {
+	margin: 6px 0 10px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+.pm-import-wait {
+	padding: 40px 0;
+	color: var(--text-muted);
+	text-align: center;
+}
+.pm-import-table-wrap,
+.pm-import-progress {
+	max-height: 50vh;
+	overflow: auto;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+}
+.pm-import-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: var(--font-ui-small);
+}
+.pm-import-table th,
+.pm-import-table td {
+	padding: 6px 8px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	text-align: left;
+	vertical-align: top;
+}
+.pm-import-table th {
+	position: sticky;
+	top: 0;
+	/* Above the rows' checkboxes, which are positioned elements and would otherwise draw over the header. */
+	z-index: 2;
+	background: var(--background-primary);
+	color: var(--text-muted);
+	font-weight: var(--font-medium);
+}
+.pm-import-input {
+	max-width: 220px;
+	color: var(--text-muted);
+	overflow-wrap: anywhere;
+}
+.pm-import-title {
+	font-weight: var(--font-medium);
+}
+.pm-import-title.is-clickable,
+.pm-import-badge.is-clickable {
+	cursor: pointer;
+}
+.pm-import-title.is-clickable:hover {
+	color: var(--text-accent);
+}
+.pm-import-sub {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+.pm-import-table tr.is-notfound .pm-import-message,
+.pm-import-table tr.is-error .pm-import-message,
+.pm-import-item.is-failed .pm-import-sub {
+	color: var(--text-error);
+}
+.pm-import-source {
+	color: var(--text-muted);
+	white-space: nowrap;
+}
+.pm-import-badge {
+	padding: 1px 8px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 999px;
+	font-size: var(--font-ui-smaller);
+	white-space: nowrap;
+}
+.pm-import-badge.is-new {
+	border-color: var(--color-green);
+	color: var(--color-green);
+}
+.pm-import-badge.is-exists {
+	border-color: var(--color-blue);
+	color: var(--color-blue);
+}
+.pm-import-badge.is-uncertain {
+	border-color: var(--color-orange);
+	color: var(--color-orange);
+}
+.pm-import-badge.is-notfound,
+.pm-import-badge.is-error {
+	border-color: var(--color-red);
+	color: var(--color-red);
+}
+.pm-import-item {
+	display: flex;
+	gap: 8px;
+	padding: 6px 10px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	font-size: var(--font-ui-small);
+}
+.pm-import-item-icon {
+	display: inline-flex;
+	padding-top: 2px;
+	color: var(--text-faint);
+}
+.pm-import-item.is-done .pm-import-item-icon {
+	color: var(--color-green);
+}
+.pm-import-item.is-failed .pm-import-item-icon {
+	color: var(--color-red);
+}
+.pm-import-item.is-running .pm-import-item-icon {
+	color: var(--text-accent);
+}
+.pm-import-buttons .setting-item {
+	border-top: none;
+}
+
+.pm-import-pdf {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	cursor: pointer;
+	overflow-wrap: anywhere;
+	max-width: 150px;
+}
+.pm-import-pdf.is-missing {
+	color: var(--color-orange);
+	min-width: 170px;
+	max-width: 200px;
+	vertical-align: top;
+}
+.pm-import-table tr.is-drop-target td {
+	background: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+}
+.pm-import-buttons {
+	display: flex;
+	align-items: center;
+}
+.pm-import-buttons .setting-item {
+	flex: 1 1 auto;
+}
+.pm-link-button {
+	padding: 3px 8px;
+	border: 1px solid transparent;
+	border-radius: var(--button-radius);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.pm-link-button:hover {
+	border-color: var(--background-modifier-border-hover);
+	color: var(--text-normal);
+	text-decoration: none;
+}
+
+/* ---------- Summarizer ---------- */
+
+.pm-review-preview {
+	max-height: 55vh;
+	overflow: auto;
+	padding: 4px 16px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+}
+input.pm-settings-wide {
+	width: 260px;
+}
+
+/* ---------- Settings (later sections) ---------- */
+
+input.pm-settings-char {
+	width: 40px;
+	text-align: center;
+}
+textarea.pm-settings-template {
+	width: 340px;
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+}
+
+/* ---------- Paper suggestions ---------- */
+
+.pm-suggest-title {
+	font-weight: var(--font-medium);
+}
+.pm-suggest-sub {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+/* ---------- Export ---------- */
+
+textarea.pm-export-output {
+	min-height: 260px;
+}
+
+/* ---------- Tag review ---------- */
+
+.pm-tag-choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 16px;
+	margin: 10px 0;
+}
+.pm-tag-choice {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+/* ---------- PDF citation popover ---------- */
+
+.pm-cite-popover {
+	position: fixed;
+	z-index: var(--layer-popover);
+	padding: 10px 12px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background: var(--background-primary);
+	box-shadow: var(--shadow-s);
+	font-size: var(--font-ui-small);
+}
+.pm-cite-text {
+	max-height: 140px;
+	overflow: auto;
+	line-height: 1.45;
+}
+.pm-cite-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-top: 8px;
+}
+.pm-cite-actions button {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 26px;
+	padding: 0 8px;
+	font-size: var(--font-ui-smaller);
+}
+.pm-cite-actions button > span {
+	display: inline-flex;
+}
+.pm-cite-actions .svg-icon {
+	width: 13px;
+	height: 13px;
+}
+.pm-cite-known {
+	color: var(--color-green);
+	font-size: var(--font-ui-smaller);
+}
+
+/* ---------- Settings tabs ---------- */
+
+.pm-settings-tabs {
+	position: sticky;
+	top: calc(-1 * var(--size-4-8, 32px));
+	z-index: 5;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin: 0 0 16px;
+	padding: 8px 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+	background: var(--background-primary);
+}
+.pm-settings-tab {
+	height: 28px;
+	padding: 0 12px;
+	box-shadow: none;
+	background: none;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+.pm-settings-tab.is-active {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.pm-search-right {
+	position: absolute;
+	right: 6px;
+	top: 50%;
+	transform: translateY(-50%);
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+.pm-search-clear {
+	display: inline-flex;
+	padding: 2px;
+	color: var(--text-faint);
+	cursor: pointer;
+}
+.pm-search-clear:hover {
+	color: var(--text-normal);
+}
+.pm-search-clear .svg-icon {
+	width: 14px;
+	height: 14px;
+}
+/* The browser's own clear button of type=search would duplicate ours. */
+input.pm-search-input::-webkit-search-cancel-button {
+	display: none;
+	-webkit-appearance: none;
+}
+.pm-search-mode {
+	display: inline-flex;
+	padding: 2px;
+	color: var(--text-faint);
+	cursor: pointer;
+}
+.pm-search-mode.is-active {
+	color: var(--text-accent);
+}
+.pm-search-mode .svg-icon {
+	width: 14px;
+	height: 14px;
+}
+.pm-search.is-busy input.pm-search-input {
+	opacity: 0.6;
+}
+input.pm-search-input {
+	padding-right: 52px;
+}
+
+/* ---------- Paper header under the note title ---------- */
+
+.pm-paper-header {
+	margin: -0.4em 0 1em;
+	color: var(--text-muted);
+	font-family: var(--font-interface);
+	font-size: var(--font-ui-medium);
+	line-height: 1.5;
+	/* Authors, venue etc. can be selected and copied. */
+	user-select: text;
+	-webkit-user-select: text;
+	cursor: text;
+}
+.pm-paper-header a,
+.pm-paper-header .pm-tag {
+	cursor: pointer;
+}
+.markdown-source-view.is-readable-line-width .cm-sizer > .pm-paper-header {
+	width: 100%;
+	max-width: var(--file-line-width);
+	margin-left: auto;
+	margin-right: auto;
+}
+.pm-paper-header-authors {
+	color: var(--text-normal);
+}
+.pm-paper-header-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 14px;
+	font-size: var(--font-ui-small);
+}
+
+/* ---------- Side panels ---------- */
+
+.pm-panel {
+	padding: 6px 8px;
+	font-size: var(--font-ui-small);
+}
+.pm-panel-top {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	margin-bottom: 8px;
+}
+.pm-panel-top .pm-search {
+	flex: 1 1 auto;
+	max-width: none;
+}
+.pm-panel-collection {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 4px 6px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-s);
+	cursor: pointer;
+	user-select: none;
+}
+.pm-panel-collection:hover {
+	background: var(--background-modifier-hover);
+}
+.pm-panel-collection.is-drop-target {
+	border: 1px dashed var(--interactive-accent);
+	background: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+}
+.pm-panel-chevron,
+.pm-panel-folder {
+	display: inline-flex;
+	color: var(--text-faint);
+}
+.pm-panel-chevron .svg-icon,
+.pm-panel-folder .svg-icon {
+	width: 14px;
+	height: 14px;
+}
+.pm-panel-name {
+	flex: 1 1 auto;
+	font-weight: var(--font-medium);
+}
+.pm-panel-count {
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+}
+.pm-panel-children {
+	margin-left: 14px;
+	border-left: 1px solid var(--background-modifier-border);
+	padding-left: 6px;
+}
+.pm-panel-paper {
+	padding: 4px 6px;
+	border-radius: var(--radius-s);
+	cursor: pointer;
+}
+.pm-panel-paper:hover {
+	background: var(--background-modifier-hover);
+}
+.pm-panel-paper-head {
+	display: flex;
+	align-items: flex-start;
+	gap: 4px;
+}
+.pm-panel-paper-title {
+	flex: 1 1 auto;
+	color: var(--text-normal);
+	line-height: 1.35;
+}
+.pm-panel-paper-sub {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+.pm-panel-caption {
+	margin: 4px 6px 6px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+.pm-panel-section {
+	margin-top: 14px;
+}
+.pm-panel-hint {
+	margin: 12px 6px 4px;
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+}
+.pm-panel-pdf {
+	display: inline-flex;
+	padding: 2px;
+}
+.pm-panel-pdf .svg-icon {
+	width: 14px;
+	height: 14px;
+}
+
+/* ---------- Status table (settings) ---------- */
+
+table.pm-status-table {
+	width: 100%;
+	margin: 6px 0 4px;
+	border-collapse: collapse;
+	font-size: var(--font-ui-small);
+}
+.pm-status-table th {
+	padding: 2px 4px;
+	color: var(--text-muted);
+	font-weight: var(--font-medium);
+	text-align: left;
+}
+.pm-status-table td {
+	padding: 3px 4px;
+	vertical-align: middle;
+}
+.pm-status-table input[type="text"] {
+	width: 100%;
+	height: 26px;
+	font-size: var(--font-ui-small);
+}
+.pm-status-table input.pm-status-char {
+	width: 38px;
+	text-align: center;
+	font-family: var(--font-monospace);
+}
+.pm-status-table .pm-status-color,
+.pm-status-table .pm-status-icon {
+	white-space: nowrap;
+}
+.pm-status-table .pm-status-color input[type="text"] {
+	width: 120px;
+}
+.pm-status-table input[type="color"] {
+	width: 26px;
+	height: 26px;
+	margin-left: 4px;
+	padding: 0;
+	vertical-align: middle;
+}
+.pm-status-table .pm-status-icon span {
+	display: inline-flex;
+	width: 18px;
+	vertical-align: middle;
+}
+.pm-status-table .pm-status-icon input {
+	width: 110px;
+}
+
+/* ---------- Status menu entries ---------- */
+
+.pm-status-menu-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+.pm-status-menu-char {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+/* ---------- Tags in the paper header ---------- */
+
+.pm-paper-header-tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin-top: 10px;
+}
+
+.pm-panel-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 0 6px 8px;
+}
+.pm-panel-actions button {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 26px;
+	padding: 0 8px;
+	font-size: var(--font-ui-smaller);
+}
+.pm-panel-actions button > span {
+	display: inline-flex;
+}
+.pm-panel-actions .svg-icon {
+	width: 13px;
+	height: 13px;
+}
+
+/* Obsidian leaves a 32px margin below the properties; pull the bar up to halve the gap. */
+.metadata-container + .pm-note-bar,
+.cm-sizer > .pm-note-bar,
+.mod-header > .pm-note-bar {
+	margin-top: -16px;
+}
+
+/* Checked paper tasks are not struck through (their state is the paper's status). */
+.markdown-source-view.mod-cm6 .HyperMD-task-line.pm-paper-task[data-task]:not([data-task=" "]),
+.markdown-rendered li.task-list-item.pm-paper-task.is-checked {
+	text-decoration: none !important;
+	color: var(--text-normal) !important;
+}
+
+.pm-delete-list li {
+	margin-bottom: 4px;
+	overflow-wrap: anywhere;
+}
+
+/* ---------- Settings: selectable text, opaque sticky tabs ---------- */
+
+.pm-settings-pane .setting-item-name,
+.pm-settings-pane .setting-item-description,
+.pm-settings-pane .pm-settings-code {
+	user-select: text;
+	-webkit-user-select: text;
+}
+.pm-settings-code {
+	margin: 4px 0 8px;
+	padding: 6px 8px;
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+/* Cover the scroll container's top padding above the sticky tab bar. */
+.pm-settings-tabs::before {
+	content: "";
+	position: absolute;
+	left: -40px;
+	right: -40px;
+	bottom: 100%;
+	height: 64px;
+	background: var(--background-primary);
+}
+.pm-settings-tabs {
+	box-shadow: 0 6px 0 0 var(--background-primary);
+}
+/* Always visible: sticks to the bottom of the panel while the paper list scrolls. */
+.pm-panel-actions-bottom {
+	position: sticky;
+	bottom: 0;
+	z-index: 2;
+	margin: 16px -8px 0;
+	padding: 10px 14px;
+	background: var(--background-secondary);
+	/* Views keep ~32px bottom padding clear of the status bar; cover that strip so no list shows below. */
+	box-shadow: 0 40px 0 0 var(--background-secondary);
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+/* ---------- Import: paper without open PDF ---------- */
+
+.pm-pdf-missing {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font-size: var(--font-ui-smaller);
+	line-height: 1.35;
+}
+.pm-pdf-missing-head {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--text-muted);
+}
+.pm-pdf-missing-icon {
+	display: inline-flex;
+	color: var(--color-orange);
+}
+.pm-pdf-missing-icon .svg-icon {
+	width: 13px;
+	height: 13px;
+}
+.pm-pdf-dropzone {
+	box-sizing: border-box;
+	max-width: 100%;
+	white-space: normal;
+	overflow-wrap: normal;
+	line-height: 1.3;
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	padding: 3px 8px;
+	border: 1px dashed var(--background-modifier-border-hover);
+	border-radius: var(--radius-s);
+	color: var(--text-muted);
+	cursor: pointer;
+}
+.pm-pdf-dropzone:not(.pm-multi-drop-zone):hover,
+.pm-pdf-dropzone.is-over,
+.is-drop-target .pm-pdf-dropzone {
+	border-color: var(--interactive-accent);
+	background: var(--background-modifier-hover);
+}
+.pm-pdf-dropzone-icon {
+	flex: none;
+	display: inline-flex;
+	color: var(--text-faint);
+}
+.pm-pdf-dropzone-icon .svg-icon {
+	width: 13px;
+	height: 13px;
+}
+.pm-pdf-dropzone a {
+	color: var(--text-accent);
+	text-decoration: none;
+}
+.pm-pdf-dropzone a:hover {
+	text-decoration: underline;
+}
+.pm-import-pdf.is-missing {
+	color: var(--color-orange);
+}
+.pm-import-table tr.is-drop-target td {
+	background: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+}
+.pm-import-buttons {
+	display: flex;
+	align-items: center;
+}
+.pm-import-buttons .setting-item {
+	flex: 1 1 auto;
+}
+.pm-link-button {
+	padding: 3px 8px;
+	border: 1px solid transparent;
+	border-radius: var(--button-radius);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.pm-link-button:hover {
+	border-color: var(--background-modifier-border-hover);
+	color: var(--text-normal);
+	text-decoration: none;
+}
+
+/* ---------- Base view: selection ---------- */
+
+/* Obsidian draws checkboxes itself and has no style for the "some selected" state. */
+.pm-table input[type="checkbox"]:indeterminate {
+	background-color: var(--interactive-accent);
+	border-color: var(--interactive-accent);
+}
+.pm-table input[type="checkbox"]:indeterminate::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	margin: auto;
+	width: 60%;
+	height: 2px;
+	border-radius: 1px;
+	background: var(--text-on-accent);
+	-webkit-mask-image: none;
+	mask-image: none;
+}
+.pm-table input[type="checkbox"] {
+	position: relative;
+}
+.pm-row {
+	cursor: default;
+	user-select: none;
+}
+.pm-selection-footer {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 12px;
+	border-top: 1px solid var(--background-modifier-border);
+	background: var(--background-secondary);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+.pm-selection-footer a {
+	color: var(--text-accent);
+	cursor: pointer;
+}
+
+/* Paper count in menus ("Summarize (LLM)  4"): right-aligned, muted. */
+.menu-item-title:has(.pm-menu-count) {
+	display: flex;
+	gap: 12px;
+}
+.pm-menu-count {
+	margin-left: auto;
+	color: var(--text-faint);
+	font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Job progress dialog ---------- */
+
+.pm-job-head {
+	margin-bottom: 10px;
+}
+.pm-job-summary {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	margin-bottom: 6px;
+}
+.pm-job-bar {
+	height: 4px;
+	border-radius: 2px;
+	background: var(--background-modifier-border);
+	overflow: hidden;
+}
+.pm-job-bar-fill {
+	height: 100%;
+	background: var(--interactive-accent);
+	transition: width 0.3s ease;
+}
+.pm-job-bar-fill.has-failed {
+	background: var(--color-orange);
+}
+.pm-job-list {
+	max-height: 55vh;
+	overflow-y: auto;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+}
+.pm-job-item + .pm-job-item {
+	border-top: 1px solid var(--background-modifier-border);
+}
+.pm-job-line {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 7px 10px;
+}
+.pm-job-line.is-clickable {
+	cursor: pointer;
+}
+.pm-job-line.is-clickable:hover {
+	background: var(--background-modifier-hover);
+}
+.pm-job-icon {
+	display: inline-flex;
+	margin-top: 2px;
+	color: var(--text-faint);
+}
+.pm-job-icon .svg-icon {
+	width: 14px;
+	height: 14px;
+}
+.pm-job-item.is-running .pm-job-icon {
+	color: var(--text-accent);
+	animation: pm-spin 1.2s linear infinite;
+}
+.pm-job-item.is-done .pm-job-icon {
+	color: var(--color-green);
+}
+.pm-job-item.is-failed .pm-job-icon {
+	color: var(--color-red);
+}
+@keyframes pm-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+.pm-job-text {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.pm-job-label {
+	font-size: var(--font-ui-small);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.pm-job-sub {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	overflow-wrap: anywhere;
+}
+.pm-job-item.is-failed .pm-job-sub {
+	color: var(--text-error);
+}
+.pm-job-time {
+	flex: none;
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+	font-variant-numeric: tabular-nums;
+	margin-top: 1px;
+}
+.pm-job-toggle {
+	flex: none;
+	padding: 0;
+	color: var(--text-faint);
+}
+.pm-job-toggle .svg-icon {
+	width: 14px;
+	height: 14px;
+}
+.pm-job-log {
+	margin: 0 10px 8px 32px;
+	padding: 6px 8px;
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.45;
+	user-select: text;
+	cursor: text;
+}
+.pm-job-log-line {
+	display: flex;
+	gap: 8px;
+	color: var(--text-muted);
+	overflow-wrap: anywhere;
+}
+.pm-job-log-time {
+	flex: none;
+	min-width: 48px;
+	color: var(--text-faint);
+	font-variant-numeric: tabular-nums;
+}
+.pm-job-log-line.is-warn {
+	color: var(--color-orange);
+}
+.pm-job-log-line.is-error {
+	color: var(--text-error);
+}
+
+/* ---------- Settings: model test ---------- */
+
+.pm-model-test {
+	margin: -6px 0 10px;
+	padding: 6px 10px;
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	user-select: text;
+}
+.pm-model-test.is-ok {
+	border-left: 3px solid var(--color-green);
+}
+.pm-model-test.is-warn {
+	border-left: 3px solid var(--color-orange);
+}
+.pm-model-test.is-error {
+	border-left: 3px solid var(--color-red);
+}
+.pm-model-test.is-running {
+	border-left: 3px solid var(--interactive-accent);
+}
+.pm-model-test div + div {
+	margin-top: 2px;
+}
+
+/* ---------- Import: papers without open PDF (bulk actions, multi-file drop) ---------- */
+
+.pm-gated-bar {
+	margin: 6px 0 10px;
+	font-size: var(--font-ui-small);
+}
+.pm-gated-info:empty {
+	display: none;
+}
+.pm-gated-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.pm-gated-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 6px;
+}
+.pm-multi-drop {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin-top: 4px;
+}
+.pm-multi-drop-zone {
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	padding: 8px 16px;
+	text-align: center;
+}
+.pm-multi-drop-main {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--text-normal);
+	font-weight: var(--font-medium);
+}
+.pm-multi-drop-zone.is-busy {
+	opacity: 0.6;
+	cursor: progress;
+}
+.pm-multi-drop-extra {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+.pm-multi-drop-extra:empty {
+	display: none;
+}
+.pm-multi-drop-extra p {
+	margin: 0 0 6px;
+}
+.pm-multi-drop-extra p:last-child {
+	margin-bottom: 0;
+}
+.pm-gated-status strong {
+	color: var(--text-normal);
+}
+.pm-gated-hint {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+}
+.pm-inline-action {
+	color: var(--text-accent);
+	cursor: pointer;
+	text-decoration: underline;
+	text-decoration-color: color-mix(in srgb, var(--text-accent) 40%, transparent);
+	text-underline-offset: 2px;
+}
+.pm-inline-action:hover {
+	text-decoration-color: var(--text-accent);
+}
+.pm-inline-action.is-disabled {
+	color: var(--text-faint);
+	cursor: default;
+	text-decoration: none;
+}
+.pm-multi-drop-icon {
+	display: inline-flex;
+	flex: none;
+}
+.pm-multi-drop-icon .svg-icon {
+	width: 12px;
+	height: 12px;
+}
+.pm-use-arxiv,
+.pm-import-pdf .pm-link-button {
+	display: inline-block;
+	margin-top: 3px;
+	font-size: var(--font-ui-smaller);
+}
+.pm-pdf-arxiv {
+	color: var(--text-normal);
+}
+.pm-import-modal .pm-import-progress + div > .pm-multi-drop {
+	margin: 8px 0;
+}
+.pm-cell-action {
+	display: inline-block;
+	margin-top: 4px;
+	font-size: var(--font-ui-smaller);
+}
+.pm-multi-drop-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px;
+	margin: 10px 0 2px;
+}
+.pm-multi-drop-actions:empty {
+	display: none;
+}
+.pm-gated-options-list {
+	margin: 4px 0 0;
+	padding: 0;
+	list-style: none;
+	text-align: left;
+	display: inline-block;
+}
+.pm-gated-options-list li {
+	margin: 2px 0;
+}
+.pm-gated-options-list strong {
+	color: var(--text-normal);
+	font-weight: var(--font-semibold);
+}
+.pm-pdf-ok {
+	display: inline-flex;
+	color: var(--color-green);
+	vertical-align: middle;
+}
+.pm-pdf-ok .svg-icon {
+	width: 16px;
+	height: 16px;
+}
+.pm-pdf-ok-note {
+	margin-left: 4px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+.pm-import-failed {
+	color: var(--text-error);
+}
+.pm-multi-drop-result {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+.pm-multi-drop-result:empty,
+.pm-multi-drop-notice:empty,
+.pm-multi-drop-assign:empty {
+	display: none;
+}
+.pm-multi-drop-icon.is-ok {
+	color: var(--color-green);
+}
+.pm-multi-drop-notice {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	margin-top: 6px;
+	font-size: var(--font-ui-smaller);
+	color: var(--color-orange);
+	text-align: center;
+}
+.pm-multi-drop-assign {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	margin-top: 6px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+.pm-multi-drop-assign select {
+	max-width: 360px;
+	font-size: var(--font-ui-smaller);
+}
+
+/* ---------- Import: abstracts (step Check), button spacing ---------- */
+
+.pm-import-hint-row {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+}
+.pm-import-hint-row .pm-inline-action {
+	flex: none;
+}
+.pm-import-table .pm-import-expand-col {
+	width: 32px;
+	text-align: center;
+}
+.pm-import-expand {
+	display: inline-flex;
+	padding: 2px;
+	color: var(--text-muted);
+}
+.pm-import-expand .svg-icon {
+	width: 16px;
+	height: 16px;
+}
+.pm-import-table tr.is-open > td {
+	border-bottom: none;
+}
+.pm-import-abstract-row > td {
+	padding-top: 0;
+}
+.pm-import-abstract {
+	padding: 8px 12px;
+	border-left: 2px solid var(--interactive-accent);
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+	color: var(--text-normal);
+	font-size: var(--font-ui-small);
+	line-height: 1.5;
+	user-select: text;
+}
+.pm-import-modal .pm-import-buttons {
+	margin-top: 12px;
+}
+.pm-import-modal .pm-import-buttons .setting-item {
+	border-top: none;
+}
+
+/* ---------- Job dialog: sub-step list (e.g. papers being looked up) ---------- */
+
+/* The dialog never grows past the window: head and buttons stay, only the list scrolls. */
+.modal.pm-job-modal {
+	max-height: 85vh;
+	display: flex;
+	flex-direction: column;
+}
+.pm-job-modal .modal-content {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+}
+.pm-job-modal .pm-job-head,
+.pm-job-modal .pm-import-buttons {
+	flex: none;
+}
+.pm-job-modal .pm-job-list {
+	flex: 0 1 auto;
+	min-height: 0;
+	max-height: none;
+	overflow-y: auto;
+}
+.pm-job-entries {
+	max-height: 40vh;
+	overflow-y: auto;
+	padding: 4px 10px;
+	border-top: 1px solid var(--background-modifier-border);
+}
+.pm-job-entry {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	padding: 3px 0;
+	font-size: var(--font-ui-small);
+}
+.pm-job-item .pm-job-entry .pm-job-icon {
+	align-self: center;
+	margin-top: 0;
+	color: var(--text-faint);
+	animation: none;
+}
+.pm-job-item .pm-job-entry.is-running .pm-job-icon {
+	color: var(--text-accent);
+	animation: pm-spin 1.2s linear infinite;
+}
+.pm-job-item .pm-job-entry.is-done .pm-job-icon {
+	color: var(--color-green);
+}
+.pm-job-item .pm-job-entry.is-failed .pm-job-icon {
+	color: var(--color-red);
+}
+.pm-job-entry-label {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.pm-job-entry.is-pending .pm-job-entry-label {
+	color: var(--text-muted);
+}
+.pm-job-entry-note {
+	flex: none;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+.pm-job-entry.is-failed .pm-job-entry-note {
+	color: var(--text-error);
+}
+.pm-job-modal .pm-import-buttons {
+	margin-top: 12px;
+}
+
+.pm-import-table .pm-import-check-col {
+	width: 32px;
+	text-align: center;
+	vertical-align: middle;
+}
+.pm-import-table .pm-import-check-col input {
+	margin: 0;
+}
+.pm-import-table td.pm-import-expand-col {
+	vertical-align: middle;
+}
+
+/* Model pickers: description above, controls in one row below. */
+.setting-item.pm-setting-stacked { flex-direction: column; align-items: stretch; gap: 8px; }
+.pm-setting-stacked .setting-item-info { margin-inline-end: 0; }
+.pm-setting-stacked .setting-item-control { justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
+.pm-setting-stacked .setting-item-control > select:first-child { flex: 1 1 220px; max-width: none; }
+
+/* AI features without a configured model: dimmed, still clickable (the click explains and links to settings). */
+.pm-ai-off { opacity: 0.45; }
+.menu-item.pm-ai-off:hover { opacity: 0.7; }
+.pm-notice-button { margin-top: 8px; }
+
+/* Paper rows in the panels: separated, with room for hover and highlight backgrounds. */
+.pm-panel-paper {
+	padding: 6px 8px;
+	border-radius: var(--radius-m);
+}
+.pm-panel-paper + .pm-panel-paper {
+	margin-top: 2px;
+}
+.pm-panel-paper-sub {
+	margin-top: 2px;
+}
+/* Papers linked in the editor selection: a light tint, like a selected file in the file explorer. */
+.pm-panel-paper.is-highlighted {
+	background: var(--background-modifier-hover);
+}
+.pm-panel-paper.is-highlighted .pm-panel-paper-title {
+	color: var(--text-accent);
+}
+.pm-panel-paper.is-highlighted:hover {
+	background: var(--background-modifier-active-hover);
+}
+/* Actions under "Papers in this note": one full-width button per line. */
+.pm-panel-actions-bottom {
+	display: grid;
+	gap: 6px;
+}
+.pm-panel-actions-bottom button {
+	justify-content: flex-start;
+	width: 100%;
+	height: 28px;
+}
+.pm-panel-actions button.is-disabled {
+	opacity: 0.5;
+	cursor: default;
+	box-shadow: none;
+}
+
+/* Table selection bar: labels hide when the table is narrow; the ⋯ menu sits at the far right. */
+.pm-selection-bar {
+	container-type: inline-size;
+	gap: 2px;
+}
+.pm-selection-bar .pm-icon-button {
+	padding: 3px 8px;
+}
+.pm-selection-count {
+	padding: 0 4px 0 8px;
+	color: var(--text-muted);
+}
+@container (max-width: 480px) {
+	.pm-selection-bar .pm-icon-button-label {
+		display: none;
+	}
+}
+
+/* ONE-TIME rename dialog (src/dev/one-time-rename.ts): delete this block up to the end-marker with it. */
+.pm-rename-list {
+	max-height: 45vh;
+	overflow-y: auto;
+	margin: 8px 0;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+}
+.pm-rename-row {
+	padding: 6px 10px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	font-size: var(--font-ui-small);
+}
+.pm-rename-row:last-child { border-bottom: none; }
+.pm-rename-old { color: var(--text-muted); }
+.pm-rename-new { color: var(--text-normal); }
+.pm-rename-more { padding: 6px 10px; color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.pm-rename-warning {
+	display: flex;
+	gap: 8px;
+	align-items: flex-start;
+	margin: 8px 0;
+	padding: 8px 12px;
+	border-radius: var(--radius-m);
+	background: rgba(var(--color-orange-rgb), 0.12);
+	color: var(--text-normal);
+	font-size: var(--font-ui-small);
+}
+.pm-rename-warning-icon {
+	display: inline-flex;
+	flex: none;
+	color: var(--color-orange);
+	padding-top: 1px;
+}
+.pm-rename-warning-icon .svg-icon { width: 16px; height: 16px; }
+/* end ONE-TIME rename dialog */

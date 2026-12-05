@@ -1,0 +1,31 @@
+- [Home](/README.md)
+- [Installation](/installation.md)
+- [Getting started](/getting-started.md)
+
+- **Features**
+  - [Overview](/features/README.md)
+  - [Paper table](/features/paper-table.md)
+  - [Collections](/features/collections.md)
+  - [Paper notes](/features/paper-notes.md)
+  - [Sidebar panels](/features/sidebar-panels.md)
+  - [Importing papers](/features/import.md)
+  - [Papers mentioned in a note](/features/note-import.md)
+  - [PDFs](/features/pdfs.md)
+  - [Links and citations](/features/links-and-citations.md)
+  - [Reading checklists](/features/checklists.md)
+  - [BibTeX and export](/features/bibtex-and-export.md)
+  - [AI features](/features/ai.md)
+  - [Semantic search](/features/semantic-search.md)
+  - [MCP server](/features/mcp.md)
+
+- **Configuration**
+  - [Settings overview](/configuration/README.md)
+  - [AI models](/configuration/ai-models.md)
+  - [Lookup services and API keys](/configuration/lookup-services.md)
+  - [Institutional access](/configuration/institutional-access.md)
+  - [Templates](/configuration/templates.md)
+
+- **Reference**
+  - [Commands](/reference/commands.md)
+  - [Network use and privacy](/reference/privacy.md)
+  - [Troubleshooting](/reference/troubleshooting.md)

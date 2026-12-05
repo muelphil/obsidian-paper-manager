@@ -1,0 +1,25 @@
+{
+	"name": "obsidian-paper-manager",
+	"version": "0.9.0",
+	"author": "muelphil",
+	"license": "MIT",
+	"description": "Obsidian plugin for managing papers and literature reviews",
+	"main": "main.js",
+	"private": true,
+	"scripts": {
+		"dev": "node esbuild.config.mjs",
+		"build": "tsc --noEmit --skipLibCheck && node esbuild.config.mjs production",
+		"typecheck": "tsc --noEmit --skipLibCheck",
+		"docs": "npx --yes docsify-cli@4 serve docs --port 4000"
+	},
+	"devDependencies": {
+		"@types/node": "^24.0.0",
+		"builtin-modules": "^5.0.0",
+		"esbuild": "^0.27.0",
+		"obsidian": "^1.14.4",
+		"typescript": "^5.9.0"
+	},
+	"dependencies": {
+		"liquidjs": "^10.30.1"
+	}
+}

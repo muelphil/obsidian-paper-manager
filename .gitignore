@@ -1,0 +1,25 @@
+# Dependencies and build output
+node_modules/
+main.js
+*.map
+
+# Local install targets (paths to personal vaults)
+install-targets.local
+
+# Local-only files: notes, test checklist, specs
+TESTING.md
+prompt.md
+todos.md
+PUBLISHING.md
+
+# Development vault and the local copy of the Obsidian developer docs
+test-vault/
+obsidian-developer-docs/
+
+# IDE
+.idea/
+*.iml
+
+# Local development specs
+ARCHITECTURE.md
+architecture/
