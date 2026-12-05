@@ -9,8 +9,22 @@
  * or a new "[n]" label).
  */
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type PdfDocument = any;
+/** The parts of pdf.js's document API this file uses. */
+export interface PdfDocument {
+	getDestination(name: string): Promise<unknown[] | null>;
+	getPageIndex(ref: unknown): Promise<number>;
+	getPage(pageNumber: number): Promise<PdfPage>;
+}
+interface PdfPage {
+	view: number[];
+	getTextContent(): Promise<{ items: unknown[] }>;
+}
+interface PdfTextItem {
+	str?: unknown;
+	width?: number;
+	height?: number;
+	transform: number[];
+}
 
 interface Item {
 	str: string;
@@ -28,11 +42,11 @@ export function isCitationDest(dest: string): boolean {
 }
 
 export async function bibliographyEntry(doc: PdfDocument, dest: string | unknown[]): Promise<string | null> {
-	const explicit: any[] | null = typeof dest === "string" ? await doc.getDestination(dest) : (dest as any[]);
+	const explicit: unknown[] | null = typeof dest === "string" ? await doc.getDestination(dest) : dest;
 	if (!explicit || !explicit[0]) return null;
 	const pageIndex: number = typeof explicit[0] === "number" ? explicit[0] : await doc.getPageIndex(explicit[0]);
 	const page = await doc.getPage(pageIndex + 1);
-	const kind: string = explicit[1]?.name ?? "XYZ";
+	const kind: string = (explicit[1] as { name?: string } | undefined)?.name ?? "XYZ";
 	const pageWidth: number = page.view[2];
 	const pageHeight: number = page.view[3];
 	const destX: number = kind === "XYZ" && typeof explicit[2] === "number" ? explicit[2] : 0;
@@ -40,8 +54,8 @@ export async function bibliographyEntry(doc: PdfDocument, dest: string | unknown
 		kind === "XYZ" && typeof explicit[3] === "number" ? explicit[3] : typeof explicit[2] === "number" ? explicit[2] : pageHeight;
 
 	const content = await page.getTextContent();
-	const items: Item[] = (content.items as any[])
-		.filter((i) => typeof i.str === "string" && i.str.trim() !== "")
+	const items: Item[] = (content.items as PdfTextItem[])
+		.filter((i): i is PdfTextItem & { str: string } => typeof i.str === "string" && i.str.trim() !== "")
 		.map((i) => ({ str: i.str, w: i.width ?? 0, x: i.transform[4], y: i.transform[5], h: Math.abs(i.transform[3]) || i.height || 10 }));
 
 	// Column of the destination: in two-column layouts (almost) no text crosses the middle of the

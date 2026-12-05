@@ -14,7 +14,7 @@ export async function hasByteOrderMark(app: App, file: TFile): Promise<boolean> 
 /** Rewrites the note without the mark (the decoded text no longer contains it). */
 export async function removeByteOrderMark(app: App, file: TFile): Promise<boolean> {
 	if (!(await hasByteOrderMark(app, file))) return false;
-	await app.vault.modify(file, (await app.vault.read(file)).replace(/^﻿+/, ""));
+	await app.vault.modify(file, (await app.vault.read(file)).replace(/^\uFEFF+/, ""));
 	return true;
 }
 

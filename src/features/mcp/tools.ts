@@ -8,7 +8,7 @@ import { TFile, getFrontMatterInfo, normalizePath } from "obsidian";
 import { setRating, setStatus } from "../../core/actions";
 import { blockText, findBlock, listBlocks, setBlock } from "../../core/blocks";
 import { collectionName, collectionOf, inCollection, listCollections, paperFolderOf } from "../../core/collections";
-import { isPaper, normalizeTag, readPaper, resolvePdf, shortcut, visibleTags, writeKey } from "../../core/paper";
+import { isPaper, normalizeTag, readPaper, resolvePdf, shortcut, toText, visibleTags, writeKey } from "../../core/paper";
 import type PaperManagerPlugin from "../../main";
 import { extractCitationLines, extractReferences, extractTitles } from "../import/parse";
 import { LibraryIndex, resolveCitations, resolveReferences, resolveTitles } from "../import/resolve";
@@ -196,7 +196,7 @@ export function buildTools(plugin: PaperManagerPlugin): Tool[] {
 				if (add.length || remove.size || set || Object.keys(props).length) {
 					await editFrontmatter(app, file, (fm: Record<string, unknown>) => {
 						const key = writeKey(fm, settings().properties.tags);
-						const current = (Array.isArray(fm[key]) ? (fm[key] as unknown[]).map(String) : fm[key] ? [String(fm[key])] : []).map(normalizeTag);
+						const current = (Array.isArray(fm[key]) ? (fm[key] as unknown[]).map(toText) : fm[key] ? [toText(fm[key])] : []).map(normalizeTag);
 						const paperTag = normalizeTag(settings().paperTag);
 						let tags = set ? [paperTag, ...set] : current;
 						tags = [...tags, ...add].filter((t) => !remove.has(t.toLowerCase()) || t === paperTag);

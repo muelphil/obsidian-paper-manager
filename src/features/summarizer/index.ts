@@ -11,7 +11,7 @@ import { JobModal } from "../../core/job-modal";
 import { Job } from "../../core/jobs";
 import { chat, resolveModel } from "../../core/llm";
 import { noModelNotice } from "../../core/ai-gate";
-import { readPaper, resolvePdf } from "../../core/paper";
+import { readPaper, resolvePdf, toText } from "../../core/paper";
 import type PaperManagerPlugin from "../../main";
 import { extractPdfText } from "./pdf-text";
 import { arxivFullText, arxivIdOf, arxivRecord, monthsBetween } from "./arxiv-text";
@@ -30,7 +30,7 @@ function localDate(d: Date): string {
 /** The publication date of a paper note (date property), if it has at least a year. */
 function parsePublished(fm: Record<string, unknown> | undefined): Date | null {
 	const raw = fm?.["publication date"] ?? fm?.datePublished ?? fm?.date ?? fm?.year;
-	const text = raw instanceof Date ? raw.toISOString() : String(raw ?? "");
+	const text = raw instanceof Date ? raw.toISOString() : toText(raw ?? "");
 	const m = /(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?/.exec(text);
 	if (!m) return null;
 	// Only a year: assume mid-year, so a preprint from early the same year is not flagged.

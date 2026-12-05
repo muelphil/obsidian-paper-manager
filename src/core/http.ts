@@ -25,7 +25,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<
 		const timer = window.setTimeout(() => reject(new Error(`${what} did not answer within ${Math.round(ms / 1000)} s`)), ms);
 		promise.then(
 			(v) => (window.clearTimeout(timer), resolve(v)),
-			(e) => (window.clearTimeout(timer), reject(e)),
+			(e: unknown) => (window.clearTimeout(timer), reject(e instanceof Error ? e : new Error(String(e)))),
 		);
 	});
 }
@@ -92,7 +92,7 @@ export async function postJson<T = unknown>(
 		`The LLM endpoint (${new URL(url).host})`,
 	);
 	if (response.status < 200 || response.status >= 300) {
-		let detail = "";
+		let detail: string;
 		try {
 			const parsed = JSON.parse(response.text) as { error?: { message?: string } | string; message?: string };
 			detail = typeof parsed.error === "string" ? parsed.error : (parsed.error?.message ?? parsed.message ?? "");

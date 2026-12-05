@@ -317,11 +317,11 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 				paint();
 				const input = (td: HTMLElement, value: string, placeholder: string, cls: string, onChange: (v: string) => void) => {
 					const el = td.createEl("input", { type: "text", cls, value, placeholder });
-					el.addEventListener("change", async () => {
+					el.addEventListener("change", () => void (async () => {
 						onChange(el.value);
 						paint();
 						await save();
-					});
+					})());
 					return el;
 				};
 				input(tr.createEl("td"), status.name, "name", "pm-status-name", (v) => (status.name = v.trim()));
@@ -335,12 +335,12 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 				};
 				syncPicker();
 				colorText.addEventListener("change", syncPicker);
-				picker.addEventListener("input", async () => {
+				picker.addEventListener("input", () => void (async () => {
 					status.color = picker.value;
 					colorText.value = picker.value;
 					paint();
 					await save();
-				});
+				})());
 				const charEl = input(tr.createEl("td"), status.char === " " ? "␣" : status.char, "", "pm-status-char", (v) => {
 					const c = v === "␣" || v === " " ? " " : v.trim().slice(0, 1);
 					if (c && usedChars().filter((x) => x === c).length > (status.char === c ? 1 : 0)) {
@@ -364,20 +364,20 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 				const move = actions.createSpan({ cls: "clickable-icon" });
 				setIcon(move, "arrow-up");
 				move.title = "Move up";
-				move.addEventListener("click", async () => {
+				move.addEventListener("click", () => void (async () => {
 					if (i === 0) return;
 					[settings.statuses[i - 1], settings.statuses[i]] = [settings.statuses[i], settings.statuses[i - 1]];
 					await save();
 					this.display();
-				});
+				})());
 				const del = tr.createEl("td").createSpan({ cls: "clickable-icon" });
 				setIcon(del, "trash");
 				del.title = "Remove";
-				del.addEventListener("click", async () => {
+				del.addEventListener("click", () => void (async () => {
 					settings.statuses.splice(i, 1);
 					await save();
 					this.display();
-				});
+				})());
 			});
 		}
 		const unused = unconfiguredStatuses(this.app, settings);
@@ -1108,7 +1108,7 @@ function cssColorToHex(color: string, context: HTMLElement): string | null {
 	if (!color.trim()) return null;
 	if (/^#[0-9a-f]{6}$/i.test(color)) return color;
 	// Probe in the document body: theme variables are defined there, and the settings pane may not be attached yet.
-	const probe = (context.isConnected ? context : document.body).createSpan();
+	const probe = (context.isConnected ? context : activeDocument.body).createSpan();
 	probe.style.color = color;
 	const resolved = getComputedStyle(probe).color;
 	probe.remove();

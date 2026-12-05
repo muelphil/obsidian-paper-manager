@@ -355,7 +355,7 @@ export function mergeSettings(stored: Partial<PaperManagerSettings> | null): Pap
 			...DEFAULT_SETTINGS.checklist,
 			...(s.checklist ?? {}),
 			// Settings from version 0.1 had "enabled" / "reverse" instead of mode / statusToCheckbox.
-			...legacyChecklist(s.checklist as Record<string, unknown> | undefined),
+			...legacyChecklist(s.checklist),
 		},
 		links: { ...DEFAULT_SETTINGS.links, ...(s.links ?? {}) },
 		search: { ...DEFAULT_SETTINGS.search, ...(s.search ?? {}) },

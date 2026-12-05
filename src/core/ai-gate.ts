@@ -25,7 +25,7 @@ export function openAiSettings(plugin: PaperManagerPlugin): void {
 
 /** Notice for a missing model, with a button to the AI model settings. */
 export function noModelNotice(plugin: PaperManagerPlugin, use: AiUse): void {
-	const frag = document.createDocumentFragment();
+	const frag = createFragment();
 	frag.createDiv({
 		text: use === "summary" ? "Summaries need a model. Add an LLM endpoint and choose a summarizer model." : "This needs a model. Add an LLM endpoint and choose a model.",
 	});

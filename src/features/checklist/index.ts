@@ -110,7 +110,7 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 		app.workspace.iterateAllLeaves((leaf) => {
 			if (!editor && leaf.view instanceof MarkdownView && leaf.view.file === file && leaf.view.getMode() === "source") editor = leaf.view.editor;
 		});
-		return editor as Editor | null;
+		return editor;
 	};
 
 	/** Rewrites lines of a note; uses the open editor if there is one (keeps cursor and undo). */
@@ -307,7 +307,7 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 
 	// A right-click on a checkbox would move the editor cursor to the start of the line; keep it.
 	plugin.registerDomEvent(
-		document,
+		activeDocument,
 		"mousedown",
 		(evt) => {
 			if (evt.button !== 2 || !cfg().contextMenu || cfg().mode === "off") return;
@@ -322,7 +322,7 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 
 	// Right-click on a task checkbox (Live Preview and Reading mode); capture phase, before Obsidian's menu.
 	plugin.registerDomEvent(
-		document,
+		activeDocument,
 		"contextmenu",
 		(evt) => {
 			if (!cfg().contextMenu || cfg().mode === "off") return;
@@ -372,6 +372,30 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 		}),
 	);
 
+	// ---- Checkbox styles: status color and icon as CSS variables on the task (rules in styles.css) ----
+	let taskStyles = new Map<string, Record<string, string>>();
+	const updateStyles = () => {
+		taskStyles = new Map();
+		if (!plugin.settings.checklist.styleCheckboxes) return;
+		for (const s of plugin.settings.statuses) {
+			if (!s.char || s.char.length !== 1 || s.char === " ") continue;
+			const props: Record<string, string> = {};
+			if (s.color) props["--pm-task-color"] = s.color;
+			const svg = s.icon ? getIcon(s.icon) : null;
+			if (svg) {
+				svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+				svg.setAttribute("stroke", "black");
+				svg.setAttribute("stroke-width", "3");
+				props["--pm-task-icon"] = `url("data:image/svg+xml,${encodeURIComponent(svg.outerHTML)}")`;
+			}
+			if (Object.keys(props).length) taskStyles.set(s.char, props);
+		}
+		// Rebuild the editor decorations with the new variables.
+		app.workspace.updateOptions();
+	};
+	const taskChar = (text: string) => /^\s*(?:[-*+]|\d+[.)])\s+\[(.)\]/.exec(text)?.[1];
+	const styleAttr = (props: Record<string, string>) => Object.entries(props).map(([k, v]) => `${k}: ${v}`).join("; ");
+
 	// ---- Paper tasks are not struck through when checked (other tasks keep Obsidian's style) ----
 	const isPaperTask = (text: string, sourcePath: string) => (monitoredPapers(text, sourcePath)?.length ?? 0) > 0;
 	const buildDecorations = (view: EditorView): DecorationSet => {
@@ -381,7 +405,10 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 		for (const { from, to } of view.visibleRanges) {
 			for (let pos = from; pos <= to; ) {
 				const line = view.state.doc.lineAt(pos);
-				if (line.text.includes("[[") && isPaperTask(line.text, path)) builder.add(line.from, line.from, Decoration.line({ class: "pm-paper-task" }));
+				if (line.text.includes("[[") && isPaperTask(line.text, path)) {
+					const props = taskStyles.get(taskChar(line.text) ?? "");
+					builder.add(line.from, line.from, Decoration.line(props ? { class: "pm-paper-task pm-styled-task", attributes: { style: styleAttr(props) } } : { class: "pm-paper-task" }));
+				}
 				pos = line.to + 1;
 			}
 		}
@@ -407,42 +434,16 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 			const info = ctx.getSectionInfo(li);
 			const lineNo = info ? info.lineStart + Number(li.getAttr("data-line") ?? 0) : -1;
 			const text = info && lineNo >= 0 ? info.text.split("\n")[lineNo] : undefined;
-			if (text !== undefined && isPaperTask(text, ctx.sourcePath)) li.addClass("pm-paper-task");
+			if (text === undefined || !isPaperTask(text, ctx.sourcePath)) return;
+			li.addClass("pm-paper-task");
+			const props = taskStyles.get(li.getAttr("data-task") ?? "");
+			if (props) {
+				li.addClass("pm-styled-task");
+				li.setCssProps(props);
+			}
 		});
 	});
 
-	// ---- Checkbox styles ----
-	const styleEl = document.head.createEl("style", { attr: { id: "pm-checkbox-styles" } });
-	plugin.register(() => styleEl.remove());
-	const updateStyles = () => {
-		if (!plugin.settings.checklist.styleCheckboxes) {
-			styleEl.textContent = "";
-			return;
-		}
-		const css: string[] = [];
-		for (const s of plugin.settings.statuses) {
-			if (!s.char || s.char.length !== 1) continue;
-			const c = CSS.escape(s.char);
-			const sel = [
-				// Only checklist items that link a paper (marked pm-paper-task); other tasks keep the theme's look.
-				`.markdown-source-view.mod-cm6 .HyperMD-task-line.pm-paper-task[data-task="${c}"] input.task-list-item-checkbox`,
-				`.markdown-rendered li.task-list-item.pm-paper-task[data-task="${c}"] > input.task-list-item-checkbox`,
-				`.markdown-rendered li.task-list-item.pm-paper-task[data-task="${c}"] > p > input.task-list-item-checkbox`,
-			].join(",\n");
-			if (s.color) css.push(`${sel} { border-color: ${s.color} !important; ${s.char !== " " ? `background-color: ${s.color} !important;` : ""} }`);
-			const svg = s.icon ? getIcon(s.icon) : null;
-			if (svg && s.char !== " ") {
-				svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-				svg.setAttribute("stroke", "black");
-				svg.setAttribute("stroke-width", "3");
-				const url = `url("data:image/svg+xml,${encodeURIComponent(svg.outerHTML)}")`;
-				css.push(
-					`${sel.split(",\n").map((x) => `${x}::after`).join(",\n")} { content: ""; position: absolute; inset: 0; width: auto; height: auto; display: block; background-color: var(--background-primary); -webkit-mask-image: ${url}; mask-image: ${url}; -webkit-mask-size: 75%; mask-size: 75%; -webkit-mask-position: center; mask-position: center; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }`,
-				);
-			}
-		}
-		styleEl.textContent = css.join("\n");
-	};
 
 	function init(): void {
 		snapshots.clear();

@@ -20,10 +20,8 @@ interface RpcRequest {
 	params?: Record<string, unknown>;
 }
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
 export class McpServer {
-	private server: any = null;
+	private server: import("http").Server | null = null;
 
 	constructor(private plugin: PaperManagerPlugin) {}
 
@@ -31,7 +29,7 @@ export class McpServer {
 		return this.server !== null;
 	}
 
-	async handle(request: RpcRequest): Promise<unknown | null> {
+	async handle(request: RpcRequest): Promise<unknown> {
 		const reply = (result: unknown) => ({ jsonrpc: "2.0", id: request.id ?? null, result });
 		const fail = (code: number, message: string) => ({ jsonrpc: "2.0", id: request.id ?? null, error: { code, message } });
 		const isNotification = request.id === undefined;
@@ -51,7 +49,7 @@ export class McpServer {
 					tools: buildTools(this.plugin).map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
 				});
 			case "tools/call": {
-				const name = String(request.params?.name ?? "");
+				const name = typeof request.params?.name === "string" ? request.params.name : "";
 				const tool = buildTools(this.plugin).find((t) => t.name === name);
 				if (!tool) return fail(-32602, `Unknown tool: ${name}`);
 				try {
@@ -89,10 +87,10 @@ export class McpServer {
 				body += chunk.toString("utf8");
 				if (body.length > 5_000_000) req.destroy();
 			});
-			req.on("end", async () => {
+			const answer = async () => {
 				let parsed: RpcRequest | RpcRequest[];
 				try {
-					parsed = JSON.parse(body);
+					parsed = JSON.parse(body) as RpcRequest | RpcRequest[];
 				} catch {
 					return send(400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } });
 				}
@@ -100,7 +98,8 @@ export class McpServer {
 				const replies = (await Promise.all(requests.map((r) => this.handle(r)))).filter((r) => r !== null);
 				if (replies.length === 0) return send(202);
 				send(200, Array.isArray(parsed) ? replies : replies[0]);
-			});
+			};
+			req.on("end", () => void answer());
 		});
 		server.on("error", (e: Error) => {
 			console.error("Paper Manager++: MCP server error", e);

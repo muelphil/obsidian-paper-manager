@@ -1,5 +1,6 @@
 /** Extracts the text of a PDF in the vault with the pdf.js build that ships with Obsidian. */
-import { App, TFile, loadPdfJs } from "obsidian";
+import { App, TFile } from "obsidian";
+import { openPdf } from "../../core/pdfjs";
 
 interface TextItem {
 	str?: string;
@@ -7,9 +8,8 @@ interface TextItem {
 }
 
 export async function extractPdfText(app: App, file: TFile, maxChars: number): Promise<{ text: string; truncated: boolean; pages: number }> {
-	const pdfjs = await loadPdfJs();
 	const data = await app.vault.readBinary(file);
-	const doc = await pdfjs.getDocument({ data: new Uint8Array(data) }).promise;
+	const doc = await openPdf(new Uint8Array(data));
 	const parts: string[] = [];
 	let length = 0;
 	let truncated = false;

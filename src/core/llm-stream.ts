@@ -122,7 +122,7 @@ export function streamChat(
 				error?: { message?: string } | string;
 			};
 			try {
-				event = JSON.parse(data);
+				event = JSON.parse(data) as typeof event;
 			} catch {
 				return;
 			}

@@ -15,8 +15,9 @@ const PATTERNS: RegExp[] = [
 	),
 	new RegExp(String.raw`(?:https?:\/\/(?:dx\.)?doi\.org\/)?10\.48550\/arxiv\.(${ID})`, "gi"),
 	new RegExp(String.raw`arxiv\s*:\s*(${ID})`, "gi"),
-	// Bare new-style ids. Old-style ids are too ambiguous without a prefix.
-	new RegExp(String.raw`(?<![\w./-])(${NEW_ID})(?![\w/-]|\.\d)`, "g"),
+	// Bare new-style ids. Old-style ids are too ambiguous without a prefix. The "lead" group stands in
+	// for a lookbehind (unsupported on iOS before 16.4) and is cut from the match below.
+	new RegExp(String.raw`(?<lead>^|[^\w./-])(?<id>${NEW_ID})(?![\w/-]|\.\d)`, "g"),
 ];
 
 /** New-style ids start with YYMM; this rejects numbers such as 2024.1234 with an impossible month. */
@@ -63,8 +64,10 @@ export const arxivSource: PaperSource = {
 		const found: FoundReference[] = [];
 		for (const pattern of PATTERNS) {
 			for (const m of input.matchAll(pattern)) {
-				if (!plausible(m[1])) continue;
-				found.push({ sourceId: "arxiv", id: m[1], original: m[0], index: m.index ?? 0 });
+				const id = m.groups?.id ?? m[1];
+				const lead = m.groups?.lead?.length ?? 0;
+				if (!plausible(id)) continue;
+				found.push({ sourceId: "arxiv", id, original: m[0].slice(lead), index: (m.index ?? 0) + lead });
 			}
 		}
 		return found;

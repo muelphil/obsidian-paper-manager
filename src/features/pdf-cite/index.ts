@@ -15,9 +15,7 @@ import type PaperManagerPlugin from "../../main";
 import { LibraryIndex, resolveCitations } from "../import/resolve";
 import { normalizeTitle } from "../import/similarity";
 import { applyApiKeys } from "../import/sources/keys";
-import { bibliographyEntry, isCitationDest } from "./bibliography";
-
-/* eslint-disable @typescript-eslint/no-explicit-any */
+import { type PdfDocument, bibliographyEntry, isCitationDest } from "./bibliography";
 
 /** A paper in the vault whose title occurs in the reference text. */
 function findInLibrary(plugin: PaperManagerPlugin, reference: string): TFile | null {
@@ -85,7 +83,7 @@ class CitePopover {
 
 	show(anchor: HTMLElement, reference: string): void {
 		this.hide();
-		const el = document.body.createDiv("pm-cite-popover popover");
+		const el = activeDocument.body.createDiv("pm-cite-popover popover");
 		el.createDiv({ cls: "pm-cite-text", text: reference });
 		actions(this.plugin, el, reference, () => this.hide());
 		const rect = anchor.getBoundingClientRect();
@@ -116,9 +114,15 @@ class CitePopover {
 	}
 }
 
-function pdfDocumentFor(plugin: PaperManagerPlugin, el: HTMLElement): any {
+/** Obsidian's PDF view (internal API): the pdf.js document behind the viewer. */
+interface PdfView {
+	containerEl: HTMLElement;
+	viewer?: { child?: { pdfViewer?: { pdfDocument?: PdfDocument } } };
+}
+
+function pdfDocumentFor(plugin: PaperManagerPlugin, el: HTMLElement): PdfDocument | null {
 	for (const leaf of plugin.app.workspace.getLeavesOfType("pdf")) {
-		const view = leaf.view as any;
+		const view = leaf.view as unknown as PdfView;
 		if (view.containerEl.contains(el)) return view.viewer?.child?.pdfViewer?.pdfDocument ?? null;
 	}
 	return null;
@@ -132,7 +136,7 @@ export function registerPdfCite(plugin: PaperManagerPlugin): void {
 
 	plugin.register(() => popover.hide());
 
-	plugin.registerDomEvent(document, "mouseover", (evt) => {
+	plugin.registerDomEvent(activeDocument, "mouseover", (evt) => {
 		if (!plugin.settings.pdf.citationHover) return;
 		const target = evt.target as HTMLElement | null;
 		const link = target?.closest?.(".annotationLayer a, .linkAnnotation a") as HTMLAnchorElement | null;
@@ -154,13 +158,13 @@ export function registerPdfCite(plugin: PaperManagerPlugin): void {
 		if (hoverTimer !== null) window.clearTimeout(hoverTimer);
 		popover.cancelHide();
 		hovered = link;
-		hoverTimer = window.setTimeout(async () => {
+		const showEntry = async () => {
 			hoverTimer = null;
 			// PDF++ may show its own bibliography popover: extend that one instead of adding a second.
-			if (document.querySelector(".pdf-plus-bib-popover")) return;
+			if (activeDocument.querySelector(".pdf-plus-bib-popover")) return;
 			const key = typeof dest === "string" ? dest : JSON.stringify(dest);
 			let perDoc = cache.get(doc);
-			if (!perDoc) cache.set(doc, (perDoc = new Map()));
+			if (!perDoc) cache.set(doc, (perDoc = new Map<string, string | null>()));
 			let reference = perDoc.get(key);
 			if (reference === undefined) {
 				try {
@@ -172,7 +176,8 @@ export function registerPdfCite(plugin: PaperManagerPlugin): void {
 				perDoc.set(key, reference);
 			}
 			if (reference && link.isConnected && hovered === link) popover.show(link, reference);
-		}, 450);
+		};
+		hoverTimer = window.setTimeout(() => void showEntry(), 450);
 		link.addEventListener(
 			"mouseleave",
 			() => {
@@ -190,9 +195,9 @@ export function registerPdfCite(plugin: PaperManagerPlugin): void {
 		if (!plugin.settings.pdf.citationHover) return;
 		for (const m of mutations) {
 			for (const node of Array.from(m.addedNodes)) {
-				if (!(node instanceof HTMLElement)) continue;
+				if (!(node.instanceOf(HTMLElement))) continue;
 				const pop = node.matches(".pdf-plus-bib-popover") ? node : node.querySelector?.(".pdf-plus-bib-popover");
-				if (!(pop instanceof HTMLElement) || pop.querySelector(".pm-cite-actions")) continue;
+				if (!pop?.instanceOf(HTMLElement) || pop.querySelector(".pm-cite-actions")) continue;
 				window.setTimeout(() => {
 					const text = (pop.innerText || "").replace(/\s+/g, " ").trim();
 					if (text.length >= 20 && !pop.querySelector(".pm-cite-actions")) actions(plugin, pop, text, () => undefined);
@@ -201,7 +206,7 @@ export function registerPdfCite(plugin: PaperManagerPlugin): void {
 		}
 	});
 	// Hover popovers are direct children of <body>, so the subtree does not need to be watched.
-	observer.observe(document.body, { childList: true });
+	observer.observe(activeDocument.body, { childList: true });
 	plugin.register(() => observer.disconnect());
 
 	plugin.addCommand({

@@ -1,5 +1,5 @@
 import esbuild from "esbuild";
-import builtins from "builtin-modules";
+import { builtinModules } from "node:module";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -33,7 +33,7 @@ function install() {
 const context = await esbuild.context({
 	entryPoints: ["src/main.ts"],
 	bundle: true,
-	external: ["obsidian", "electron", "@codemirror/*", "@lezer/*", ...builtins],
+	external: ["obsidian", "electron", "@codemirror/*", "@lezer/*", ...builtinModules],
 	format: "cjs",
 	target: "es2020",
 	logLevel: "info",

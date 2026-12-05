@@ -115,7 +115,7 @@ export class FilterBar {
 			if (!this.semanticMode) this.host.setSearch(this.searchEl.value);
 			else if (!this.searchEl.value.trim()) this.host.clearSemanticSearch();
 		});
-		this.searchEl.addEventListener("keydown", async (evt) => {
+		this.searchEl.addEventListener("keydown", (evt) => void (async () => {
 			if (evt.key !== "Enter" || !this.semanticMode || !this.searchEl.value.trim()) return;
 			search.addClass("is-busy");
 			try {
@@ -125,7 +125,7 @@ export class FilterBar {
 			} finally {
 				search.removeClass("is-busy");
 			}
-		});
+		})());
 		applyMode();
 
 		const importBtn = top.createEl("button", { cls: "pm-bar-button mod-cta" });
@@ -247,10 +247,10 @@ export class FilterBar {
 				.setTitle("Rename")
 				.setIcon("pencil")
 				.onClick(() =>
-					new NameModal(this.host.plugin.app, "Rename view", view.name, async (name) => {
+					new NameModal(this.host.plugin.app, "Rename view", view.name, (name) => void (async () => {
 						view.name = name;
 						await this.host.plugin.saveSettings();
-					}).open(),
+					})()).open(),
 				),
 		);
 		menu.addItem((item) =>
@@ -270,7 +270,7 @@ export class FilterBar {
 		const suggestion =
 			[...filter.statuses, ...filter.tags.map((t) => `#${t}`)].join(" ") ||
 			(filter.collection ? collectionName(filter.collection) : "New view");
-		new NameModal(this.host.plugin.app, "Save view", suggestion, async (name) => {
+		new NameModal(this.host.plugin.app, "Save view", suggestion, (name) => void (async () => {
 			this.settings.savedViews.push({
 				name,
 				icon: "bookmark",
@@ -278,7 +278,7 @@ export class FilterBar {
 			});
 			await this.host.plugin.saveSettings();
 			new Notice(`Saved view "${name}". Icon and name can be changed in the settings.`);
-		}).open();
+		})()).open();
 	}
 
 	private renderCollections(filter: ViewFilter): void {

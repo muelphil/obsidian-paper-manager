@@ -9,7 +9,7 @@
 		"noUnusedLocals": true,
 		"isolatedModules": true,
 		"esModuleInterop": true,
-		"lib": ["DOM", "DOM.Iterable", "ES2021"]
+		"lib": ["DOM", "DOM.Iterable", "ES2021", "ES2022.Error"]
 	},
 	"include": ["src/**/*.ts"]
 }

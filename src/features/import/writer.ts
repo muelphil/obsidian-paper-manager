@@ -143,7 +143,7 @@ export class PaperWriter {
 			titleImage: "",
 		};
 
-		const rendered = await engine.parseAndRender(this.settings.import.fileName || "{{ title }}", vars);
+		const rendered: unknown = await engine.parseAndRender(this.settings.import.fileName || "{{ title }}", vars);
 		const name = sanitizeFileName(String(rendered)) || sanitizeFileName(meta.title) || "Untitled paper";
 		const notePath = normalizePath(`${options.noteFolder}/${name}.md`);
 		const existing = this.app.vault.getAbstractFileByPath(notePath);

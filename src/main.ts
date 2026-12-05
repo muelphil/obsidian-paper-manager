@@ -41,7 +41,7 @@ export default class PaperManagerPlugin extends Plugin {
 	settingTab!: PaperManagerSettingTab;
 
 	async onload(): Promise<void> {
-		this.settings = mergeSettings(await this.loadData());
+		this.settings = mergeSettings((await this.loadData()) as Partial<PaperManagerSettings> | null);
 		this.settingTab = new PaperManagerSettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);
 		this.jobs = new JobManager(this);

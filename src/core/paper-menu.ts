@@ -12,7 +12,7 @@ import { SetPropertyModal } from "./set-property";
 /** Menu title with the paper count right-aligned in a muted colour (only for several papers). */
 function counted(title: string, n: number): string | DocumentFragment {
 	if (n <= 1) return title;
-	const frag = document.createDocumentFragment();
+	const frag = createFragment();
 	frag.createSpan({ text: title });
 	frag.createSpan({ cls: "pm-menu-count", text: String(n) });
 	return frag;

@@ -26,7 +26,7 @@ import {
 import { JobModal } from "../../core/job-modal";
 import { Job } from "../../core/jobs";
 import { chat, chatJson, taskModel } from "../../core/llm";
-import { isPaper, normalizeTag, readPaper, resolvePdf, visibleTags, writeKey } from "../../core/paper";
+import { isPaper, normalizeTag, readPaper, resolvePdf, toText, visibleTags, writeKey } from "../../core/paper";
 import type PaperManagerPlugin from "../../main";
 import { extractPdfText } from "../summarizer/pdf-text";
 
@@ -117,7 +117,7 @@ class TagReviewModal extends Modal {
 						if (chosen.size > 0) {
 							await editFrontmatter(this.app, file, (fm: Record<string, unknown>) => {
 								const key = writeKey(fm, this.plugin.settings.properties.tags);
-								const existing = Array.isArray(fm[key]) ? (fm[key] as unknown[]).map(String) : fm[key] ? [String(fm[key])] : [];
+								const existing = Array.isArray(fm[key]) ? (fm[key] as unknown[]).map(toText) : fm[key] ? [toText(fm[key])] : [];
 								fm[key] = [...new Set([...existing, ...chosen])];
 							});
 						}
@@ -223,7 +223,7 @@ class FillPropertyModal extends Modal {
 		const { property, question, fullText, overwrite, list, files } = this;
 		const job = new Job(`Fill "${property}"`, files.map((f) => readPaper(app, f, this.plugin.settings).title), async (i, run) => {
 			const file = files[i];
-			const existing = app.metadataCache.getFileCache(file)?.frontmatter?.[property];
+			const existing: unknown = app.metadataCache.getFileCache(file)?.frontmatter?.[property];
 			if (!overwrite && existing !== undefined && existing !== null && existing !== "") {
 				return { state: "skipped", message: "already has a value" };
 			}
@@ -237,8 +237,8 @@ class FillPropertyModal extends Modal {
 				{ role: "user", content: `Question: ${question}\n\n${await paperContext(app, this.plugin, file, fullText)}` },
 			], { noReasoning: !fullText, ...run.llm(i) });
 			let value = answer.value;
-			if (list) value = Array.isArray(value) ? value.map(String) : value ? [String(value)] : [];
-			else value = Array.isArray(value) ? value.join(", ") : String(value ?? "");
+			if (list) value = Array.isArray(value) ? value.map(toText) : value ? [toText(value)] : [];
+			else value = Array.isArray(value) ? value.join(", ") : toText(value ?? "");
 			await editFrontmatter(app, file, (fm: Record<string, unknown>) => {
 				fm[property] = value;
 			});

@@ -16,7 +16,8 @@ const PATTERNS: { re: RegExp; kind: string }[] = [
 	{ re: /https?:\/\/(?:www\.)?europepmc\.org\/articles\/(PMC\d+)[\w/.?=-]*/gi, kind: "PMC" },
 	{ re: /\bPMID\s*:?\s*(\d{1,9})\b/g, kind: "MED" },
 	{ re: /\bPMCID\s*:?\s*(PMC\d+)\b/gi, kind: "PMC" },
-	{ re: /(?<![\w/=])(PMC\d{5,9})\b/g, kind: "PMC" },
+	// "lead" stands in for a lookbehind (unsupported on iOS before 16.4); extractWith cuts it from the match.
+	{ re: /(?<lead>^|[^\w/=])(?<id>PMC\d{5,9})\b/g, kind: "PMC" },
 ];
 
 interface FullTextUrl {
@@ -95,7 +96,7 @@ export const europePmcSource: PaperSource = {
 
 	extract(text) {
 		return PATTERNS.flatMap(({ re, kind }) =>
-			extractWith("europepmc", text, [re], (m) => (kind ? `${kind}:${m[1].toUpperCase()}` : `${m[1].toUpperCase()}:${m[2]}`)),
+			extractWith("europepmc", text, [re], (m) => (kind ? `${kind}:${(m.groups?.id ?? m[1]).toUpperCase()}` : `${m[1].toUpperCase()}:${m[2]}`)),
 		);
 	},
 

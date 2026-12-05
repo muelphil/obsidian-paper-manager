@@ -36,7 +36,7 @@ export function flipName(name: string): string {
 /** "2023/07/03", "2023-07", "2023" -> ISO; anything else is reduced to the year if one is found. */
 export function normalizeDate(raw: string): string {
 	const m = /^(\d{4})(?:[-/](\d{1,2})(?:[-/](\d{1,2}))?)?/.exec(raw.trim());
-	if (m) return [m[1], m[2], m[3]].filter(Boolean).map((p, i) => (i === 0 ? p : p!.padStart(2, "0"))).join("-");
+	if (m) return [m[1], m[2], m[3]].filter(Boolean).map((p, i) => (i === 0 ? p : p.padStart(2, "0"))).join("-");
 	return /\b(19|20)\d{2}\b/.exec(raw)?.[0] ?? "";
 }
 
@@ -100,7 +100,9 @@ export function extractWith(
 	for (const pattern of patterns) {
 		for (const m of text.matchAll(pattern)) {
 			const id = toId(m);
-			if (id) found.push({ sourceId, id, original: m[0].replace(/[.,;:]+$/, ""), index: m.index ?? 0 });
+			// An optional "lead" group (a lookbehind substitute) is not part of the reference.
+			const lead = m.groups?.lead?.length ?? 0;
+			if (id) found.push({ sourceId, id, original: m[0].slice(lead).replace(/[.,;:]+$/, ""), index: (m.index ?? 0) + lead });
 		}
 	}
 	return found;

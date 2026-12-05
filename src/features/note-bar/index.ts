@@ -149,8 +149,8 @@ export function registerNoteBar(plugin: PaperManagerPlugin): void {
 		if (withHeader && file) {
 			view.contentEl.querySelectorAll<HTMLElement>(".inline-title").forEach((title) => {
 				const next = title.nextElementSibling;
-				if (next instanceof HTMLElement && next.hasClass(HEADER_CLASS) && next.dataset.path === file.path) return;
-				if (next instanceof HTMLElement && next.hasClass(HEADER_CLASS)) next.remove();
+				if (next?.instanceOf(HTMLElement) && next.hasClass(HEADER_CLASS) && next.dataset.path === file.path) return;
+				if (next?.instanceOf(HTMLElement) && next.hasClass(HEADER_CLASS)) next.remove();
 				title.insertAdjacentElement("afterend", buildHeader(file));
 			});
 		}
@@ -174,10 +174,10 @@ export function registerNoteBar(plugin: PaperManagerPlugin): void {
 		if (!show) return;
 		for (const anchor of anchors(view)) {
 			const next = anchor.nextElementSibling;
-			if (next instanceof HTMLElement && next.hasClass(BAR_CLASS) && next.dataset.path === file.path) {
+			if (next?.instanceOf(HTMLElement) && next.hasClass(BAR_CLASS) && next.dataset.path === file.path) {
 				continue;
 			}
-			if (next instanceof HTMLElement && next.hasClass(BAR_CLASS)) next.remove();
+			if (next?.instanceOf(HTMLElement) && next.hasClass(BAR_CLASS)) next.remove();
 			anchor.insertAdjacentElement("afterend", buildBar(file));
 		}
 	};
@@ -187,7 +187,7 @@ export function registerNoteBar(plugin: PaperManagerPlugin): void {
 		const observer = new MutationObserver((mutations) => {
 			// Ignore mutations caused by the bar itself to avoid feedback loops.
 			const own = mutations.every(
-				(m) => m.target instanceof Element && m.target.closest(`.${BAR_CLASS}, .${HEADER_CLASS}`) !== null,
+				(m) => m.target.instanceOf(Element) && m.target.closest(`.${BAR_CLASS}, .${HEADER_CLASS}`) !== null,
 			);
 			// Synchronously: observer callbacks run before the browser paints, so the header and bar appear
 			// together with the note instead of shifting it afterwards. sync() only touches the DOM when an
@@ -230,6 +230,6 @@ export function registerNoteBar(plugin: PaperManagerPlugin): void {
 	plugin.register(() => {
 		for (const observer of observers.values()) observer.disconnect();
 		observers.clear();
-		document.querySelectorAll(`.${BAR_CLASS}, .${HEADER_CLASS}`).forEach((el) => el.remove());
+		activeDocument.querySelectorAll(`.${BAR_CLASS}, .${HEADER_CLASS}`).forEach((el) => el.remove());
 	});
 }

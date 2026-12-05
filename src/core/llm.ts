@@ -93,7 +93,7 @@ export async function listModels(app: App, endpoint: LlmEndpoint): Promise<strin
 }
 
 interface ChatResponse {
-	choices?: { message?: { content?: string | null }; finish_reason?: string }[];
+	choices?: { message?: { content?: string | null; reasoning_content?: string; reasoning?: string }; finish_reason?: string }[];
 }
 
 /**
@@ -217,7 +217,7 @@ export async function chatDetailed(
 				const t0 = performance.now();
 				const data = await postJson<ChatResponse>(url, { ...body, ...extra }, headers(app, endpoint), firstByteMs);
 				const choice = data.choices?.[0];
-				const message = choice?.message as { content?: string | null; reasoning_content?: string; reasoning?: string } | undefined;
+				const message = choice?.message;
 				answer = {
 					content: message?.content ?? "",
 					reasoning: message?.reasoning_content ?? message?.reasoning ?? "",

@@ -69,7 +69,7 @@ export class CollectionsView extends ItemView {
 				this.render();
 			}
 		});
-		this.inputEl.addEventListener("keydown", async (evt) => {
+		this.inputEl.addEventListener("keydown", (evt) => void (async () => {
 			if (evt.key !== "Enter" || !this.semantic || !this.query.trim()) return;
 			try {
 				const hits = await this.plugin.embeddings.search(this.query.trim(), 30);
@@ -78,7 +78,7 @@ export class CollectionsView extends ItemView {
 			} catch (e) {
 				new Notice(`Semantic search failed: ${e instanceof Error ? e.message : String(e)}`);
 			}
-		});
+		})());
 		const add = top.createSpan({ cls: "clickable-icon pm-panel-add" });
 		setIcon(add, "folder-plus");
 		setTooltip(add, "Add a collection folder");

@@ -18,7 +18,7 @@ interface Note {
 function field(content: Record<string, unknown> | undefined, name: string): unknown {
 	const raw = content?.[name];
 	if (raw && typeof raw === "object" && !Array.isArray(raw) && "value" in raw) {
-		return (raw as { value: unknown }).value;
+		return (raw).value;
 	}
 	return raw;
 }
@@ -30,7 +30,7 @@ async function fetchNote(id: string): Promise<Note | null> {
 			if (data.notes?.[0]) return data.notes[0];
 		} catch (e) {
 			if (e instanceof HttpError && e.status === 403) {
-				throw new Error("OpenReview blocked the automated request; import this paper by its title instead");
+				throw new Error("OpenReview blocked the automated request; import this paper by its title instead", { cause: e });
 			}
 			if (!(e instanceof HttpError)) throw e;
 		}

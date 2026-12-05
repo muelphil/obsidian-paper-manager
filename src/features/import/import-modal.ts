@@ -193,7 +193,7 @@ export class ImportModal extends Modal {
 		const load = this.contentEl.createEl("a", { cls: "pm-link-button", text: "Load text from a file (.bib, .txt, .md)…" });
 		load.addEventListener("click", () => {
 			const input = createEl("input", { type: "file", attr: { accept: ".bib,.txt,.md,.ris" } });
-			input.addEventListener("change", async () => {
+			input.addEventListener("change", () => void (async () => {
 				const file = input.files?.[0];
 				if (!file) return;
 				s.text = await file.text();
@@ -202,7 +202,7 @@ export class ImportModal extends Modal {
 					s.mode = "bibtex";
 					this.render();
 				}
-			});
+			})());
 			input.click();
 		});
 

@@ -160,7 +160,7 @@ function timeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 		const timer = window.setTimeout(() => reject(new Error(`no answer within ${ms / 1000} s`)), ms);
 		promise.then(
 			(v) => (window.clearTimeout(timer), resolve(v)),
-			(e) => (window.clearTimeout(timer), reject(e)),
+			(e: unknown) => (window.clearTimeout(timer), reject(e instanceof Error ? e : new Error(String(e)))),
 		);
 	});
 }
@@ -263,7 +263,9 @@ export async function resolveTitles(
 export function guessTitle(reference: string): string {
 	const segments = reference
 		.replace(/\s+/g, " ")
-		.split(/(?<=[a-z0-9)\]"”])\.\s+|["“”]/i)
+		// Sentence ends are marked first; a lookbehind would fail on iOS before 16.4.
+		.replace(/([a-z0-9)\]"”])\.\s+/gi, "$1\uE000")
+		.split(/\uE000|["“”]/)
 		.map((s) => s.replace(/^[\s,;:]+|[\s,;:.]+$/g, ""))
 		.filter((s) => s.split(" ").length >= 4 && !/\bet al\b/i.test(s) && !/^(in|proceedings|arxiv)\b/i.test(s));
 	// Author lists are mostly short tokens separated by commas.

@@ -4,7 +4,8 @@
  * user can keep downloading PDFs and dropping them in. Files that match no paper are listed and can be
  * assigned by hand.
  */
-import { loadPdfJs, setIcon } from "obsidian";
+import { setIcon } from "obsidian";
+import { openPdf } from "../../core/pdfjs";
 import { normalizeTitle, titleSimilarity } from "./similarity";
 
 export interface DropTarget {
@@ -30,9 +31,8 @@ function isPdf(data: ArrayBuffer): boolean {
 }
 
 async function readHead(data: ArrayBuffer, pages = 2): Promise<PdfHead> {
-	const pdfjs = await loadPdfJs();
 	// pdf.js may take over the buffer, so it gets a copy.
-	const doc = await pdfjs.getDocument({ data: new Uint8Array(data.slice(0)) }).promise;
+	const doc = await openPdf(new Uint8Array(data.slice(0)));
 	try {
 		const parts: string[] = [];
 		for (let n = 1; n <= Math.min(pages, doc.numPages); n++) {
@@ -151,7 +151,7 @@ export function multiPdfDropZone(el: HTMLElement, targets: () => DropTarget[], o
 			unmatched.shift();
 			drawAssign();
 		});
-		select.addEventListener("change", async () => {
+		select.addEventListener("change", () => void (async () => {
 			const target = list[Number(select.value)];
 			if (!select.value || !target) return;
 			const replaced = await give(target, next.file, next.data);
@@ -161,7 +161,7 @@ export function multiPdfDropZone(el: HTMLElement, targets: () => DropTarget[], o
 			drawResult();
 			drawAssign();
 			onChange();
-		});
+		})());
 	};
 
 	/** Attaches the file; returns whether it replaced an existing PDF, or null if it failed. */

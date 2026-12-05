@@ -19,7 +19,7 @@ export function parseBibtex(source: string): BibEntry | null {
 		const nameMatch = /^[\s,]*([A-Za-z][\w-]*)\s*=\s*/.exec(source.slice(i));
 		if (!nameMatch) break;
 		i += nameMatch[0].length;
-		let value = "";
+		let value: string;
 		if (source[i] === "{") {
 			let depth = 0;
 			const start = i + 1;
