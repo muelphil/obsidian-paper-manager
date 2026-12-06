@@ -44,6 +44,9 @@ npm install
 npm run dev     # build and watch
 npm run build   # production build
 npm run docs    # preview the documentation at http://localhost:4000
+npm run lint    # the checks of the Obsidian community review
+npm run test:mcp  # MCP server test against a running Obsidian; with OPENAI_API_KEY and
+                  # OPENAI_BASE_URL set, a model also answers through the tools
 ```
 
 ## License
