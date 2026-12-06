@@ -1104,11 +1104,26 @@ table.pm-status-table {
 	color: var(--text-normal);
 }
 
-/* Status icon of paper checkboxes. The color comes from Obsidian's --checkbox-* variables, which the
-   checklist feature sets per task; so does --pm-task-icon, for statuses that have an icon. */
-.markdown-source-view.mod-cm6 .HyperMD-task-line.pm-task-icon input.task-list-item-checkbox::after,
-.markdown-rendered li.pm-task-icon > input.task-list-item-checkbox::after,
-.markdown-rendered li.pm-task-icon > p > input.task-list-item-checkbox::after {
+/* Paper checkboxes in their status color and icon. The checklist feature sets --pm-task-color and
+   --pm-task-icon per task. The selectors are specific enough to win over themes that restyle task
+   characters such as "/" (e.g. Border), so border and background are reset completely. */
+body .markdown-source-view.mod-cm6 .HyperMD-task-line.pm-paper-task.pm-task-styled input.task-list-item-checkbox[type="checkbox"],
+body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-styled > input.task-list-item-checkbox[type="checkbox"],
+body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-styled > p > input.task-list-item-checkbox[type="checkbox"] {
+	border: 1px solid var(--pm-task-color, var(--checkbox-border-color));
+	border-radius: var(--checkbox-radius);
+	background: transparent;
+	filter: none;
+}
+body .markdown-source-view.mod-cm6 .HyperMD-task-line.pm-paper-task.pm-task-styled input.task-list-item-checkbox[type="checkbox"]:checked,
+body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-styled > input.task-list-item-checkbox[type="checkbox"]:checked,
+body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-styled > p > input.task-list-item-checkbox[type="checkbox"]:checked {
+	border-color: var(--pm-task-color, var(--checkbox-color));
+	background: var(--pm-task-color, var(--checkbox-color));
+}
+body .markdown-source-view.mod-cm6 .HyperMD-task-line.pm-paper-task.pm-task-icon input.task-list-item-checkbox[type="checkbox"]:checked::after,
+body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-icon > input.task-list-item-checkbox[type="checkbox"]:checked::after,
+body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-icon > p > input.task-list-item-checkbox[type="checkbox"]:checked::after {
 	content: "";
 	position: absolute;
 	inset: 0;

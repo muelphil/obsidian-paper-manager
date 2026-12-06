@@ -372,8 +372,8 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 		}),
 	);
 
-	// ---- Checkbox styles: each paper task gets its status color through Obsidian's own checkbox variables,
-	// and its status icon through --pm-task-icon (rule in styles.css, only with the class pm-task-icon). ----
+	// ---- Checkbox styles: each paper task gets its status color (--pm-task-color) and icon (--pm-task-icon)
+	// as variables; the rules in styles.css draw the checkbox with them, also over themes' own checkbox styles. ----
 	interface TaskStyle {
 		cls: string;
 		props: Record<string, string>;
@@ -387,23 +387,16 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 			for (const s of plugin.settings.statuses) {
 				if (!s.char || s.char.length !== 1) continue;
 				const props: Record<string, string> = {};
-				let cls = "";
-				if (s.color) {
-					props["--checkbox-border-color"] = s.color;
-					props["--checkbox-border-color-hover"] = s.color;
-					// An unchecked box (" ") keeps its empty background; only the outline takes the color.
-					if (s.char !== " ") {
-						props["--checkbox-color"] = s.color;
-						props["--checkbox-color-hover"] = s.color;
-					}
-				}
+				let cls = "pm-task-styled";
+				// Unchecked boxes (" ") use the color for the outline only; see styles.css.
+				if (s.color) props["--pm-task-color"] = s.color;
 				const svg = s.icon && s.char !== " " ? getIcon(s.icon) : null;
 				if (svg) {
 					svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
 					svg.setAttribute("stroke", "black");
 					svg.setAttribute("stroke-width", "3");
 					props["--pm-task-icon"] = `url("data:image/svg+xml,${encodeURIComponent(svg.outerHTML)}")`;
-					cls = "pm-task-icon";
+					cls += " pm-task-icon";
 				}
 				if (Object.keys(props).length) taskStyles.set(s.char, { cls, props });
 			}
@@ -465,7 +458,7 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 			// Unchecked items have no (or an empty) data-task in reading view.
 			const style = taskStyles.get(li.getAttr("data-task") || " ");
 			if (style) {
-				if (style.cls) li.addClass(style.cls);
+				li.addClasses(style.cls.split(" "));
 				// On the checkbox itself: variables on the list item would also reach nested tasks.
 				li.querySelector<HTMLElement>(":scope > input.task-list-item-checkbox, :scope > p > input.task-list-item-checkbox")?.setCssProps(style.props);
 			}
