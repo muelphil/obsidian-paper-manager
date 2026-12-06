@@ -372,25 +372,43 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 		}),
 	);
 
-	// ---- Checkbox styles: status color and icon as CSS variables on the task (rules in styles.css) ----
-	let taskStyles = new Map<string, Record<string, string>>();
+	// ---- Checkbox styles: each paper task gets its status color through Obsidian's own checkbox variables,
+	// and its status icon through --pm-task-icon (rule in styles.css, only with the class pm-task-icon). ----
+	interface TaskStyle {
+		cls: string;
+		props: Record<string, string>;
+	}
+	let taskStyles = new Map<string, TaskStyle>();
+	let styleVersion = 0;
 	const updateStyles = () => {
 		taskStyles = new Map();
-		if (!plugin.settings.checklist.styleCheckboxes) return;
-		for (const s of plugin.settings.statuses) {
-			if (!s.char || s.char.length !== 1 || s.char === " ") continue;
-			const props: Record<string, string> = {};
-			if (s.color) props["--pm-task-color"] = s.color;
-			const svg = s.icon ? getIcon(s.icon) : null;
-			if (svg) {
-				svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-				svg.setAttribute("stroke", "black");
-				svg.setAttribute("stroke-width", "3");
-				props["--pm-task-icon"] = `url("data:image/svg+xml,${encodeURIComponent(svg.outerHTML)}")`;
+		styleVersion++;
+		if (plugin.settings.checklist.styleCheckboxes) {
+			for (const s of plugin.settings.statuses) {
+				if (!s.char || s.char.length !== 1) continue;
+				const props: Record<string, string> = {};
+				let cls = "";
+				if (s.color) {
+					props["--checkbox-border-color"] = s.color;
+					props["--checkbox-border-color-hover"] = s.color;
+					// An unchecked box (" ") keeps its empty background; only the outline takes the color.
+					if (s.char !== " ") {
+						props["--checkbox-color"] = s.color;
+						props["--checkbox-color-hover"] = s.color;
+					}
+				}
+				const svg = s.icon && s.char !== " " ? getIcon(s.icon) : null;
+				if (svg) {
+					svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+					svg.setAttribute("stroke", "black");
+					svg.setAttribute("stroke-width", "3");
+					props["--pm-task-icon"] = `url("data:image/svg+xml,${encodeURIComponent(svg.outerHTML)}")`;
+					cls = "pm-task-icon";
+				}
+				if (Object.keys(props).length) taskStyles.set(s.char, { cls, props });
 			}
-			if (Object.keys(props).length) taskStyles.set(s.char, props);
 		}
-		// Rebuild the editor decorations with the new variables.
+		// Rebuild the editor decorations with the new styles.
 		app.workspace.updateOptions();
 	};
 	const taskChar = (text: string) => /^\s*(?:[-*+]|\d+[.)])\s+\[(.)\]/.exec(text)?.[1];
@@ -406,8 +424,12 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 			for (let pos = from; pos <= to; ) {
 				const line = view.state.doc.lineAt(pos);
 				if (line.text.includes("[[") && isPaperTask(line.text, path)) {
-					const props = taskStyles.get(taskChar(line.text) ?? "");
-					builder.add(line.from, line.from, Decoration.line(props ? { class: "pm-paper-task pm-styled-task", attributes: { style: styleAttr(props) } } : { class: "pm-paper-task" }));
+					const style = taskStyles.get(taskChar(line.text) ?? "");
+					builder.add(
+						line.from,
+						line.from,
+						Decoration.line(style ? { class: `pm-paper-task ${style.cls}`.trim(), attributes: { style: styleAttr(style.props) } } : { class: "pm-paper-task" }),
+					);
 				}
 				pos = line.to + 1;
 			}
@@ -418,11 +440,15 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 		ViewPlugin.fromClass(
 			class {
 				decorations: DecorationSet;
+				version = styleVersion;
 				constructor(view: EditorView) {
 					this.decorations = buildDecorations(view);
 				}
 				update(update: ViewUpdate) {
-					if (update.docChanged || update.viewportChanged) this.decorations = buildDecorations(update.view);
+					if (update.docChanged || update.viewportChanged || this.version !== styleVersion) {
+						this.version = styleVersion;
+						this.decorations = buildDecorations(update.view);
+					}
 				}
 			},
 			{ decorations: (v) => v.decorations },
@@ -436,10 +462,12 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 			const text = info && lineNo >= 0 ? info.text.split("\n")[lineNo] : undefined;
 			if (text === undefined || !isPaperTask(text, ctx.sourcePath)) return;
 			li.addClass("pm-paper-task");
-			const props = taskStyles.get(li.getAttr("data-task") ?? "");
-			if (props) {
-				li.addClass("pm-styled-task");
-				li.setCssProps(props);
+			// Unchecked items have no (or an empty) data-task in reading view.
+			const style = taskStyles.get(li.getAttr("data-task") || " ");
+			if (style) {
+				if (style.cls) li.addClass(style.cls);
+				// On the checkbox itself: variables on the list item would also reach nested tasks.
+				li.querySelector<HTMLElement>(":scope > input.task-list-item-checkbox, :scope > p > input.task-list-item-checkbox")?.setCssProps(style.props);
 			}
 		});
 	});

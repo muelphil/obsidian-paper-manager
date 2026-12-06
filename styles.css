@@ -1104,14 +1104,11 @@ table.pm-status-table {
 	color: var(--text-normal);
 }
 
-/* Status color and icon of paper checkboxes; the variables are set per task by the checklist feature. */
-.pm-styled-task input.task-list-item-checkbox {
-	border-color: var(--pm-task-color, var(--checkbox-border-color));
-	background-color: var(--pm-task-color, var(--checkbox-color));
-}
-.markdown-source-view.mod-cm6 .HyperMD-task-line.pm-styled-task input.task-list-item-checkbox::after,
-.markdown-rendered li.pm-styled-task > input.task-list-item-checkbox::after,
-.markdown-rendered li.pm-styled-task > p > input.task-list-item-checkbox::after {
+/* Status icon of paper checkboxes. The color comes from Obsidian's --checkbox-* variables, which the
+   checklist feature sets per task; so does --pm-task-icon, for statuses that have an icon. */
+.markdown-source-view.mod-cm6 .HyperMD-task-line.pm-task-icon input.task-list-item-checkbox::after,
+.markdown-rendered li.pm-task-icon > input.task-list-item-checkbox::after,
+.markdown-rendered li.pm-task-icon > p > input.task-list-item-checkbox::after {
 	content: "";
 	position: absolute;
 	inset: 0;
@@ -1119,8 +1116,8 @@ table.pm-status-table {
 	height: auto;
 	display: block;
 	background-color: var(--background-primary);
-	-webkit-mask-image: var(--pm-task-icon, none);
-	mask-image: var(--pm-task-icon, none);
+	-webkit-mask-image: var(--pm-task-icon);
+	mask-image: var(--pm-task-icon);
 	-webkit-mask-size: 75%;
 	mask-size: 75%;
 	-webkit-mask-position: center;
