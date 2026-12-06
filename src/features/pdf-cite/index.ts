@@ -200,7 +200,9 @@ export function registerPdfCite(plugin: PaperManagerPlugin): void {
 				if (!pop?.instanceOf(HTMLElement) || pop.querySelector(".pm-cite-actions")) continue;
 				window.setTimeout(() => {
 					const text = (pop.innerText || "").replace(/\s+/g, " ").trim();
-					if (text.length >= 20 && !pop.querySelector(".pm-cite-actions")) actions(plugin, pop, text, () => undefined);
+					// Inside PDF++'s content element: the popover itself lays its children out in a row.
+					const content = pop.querySelector<HTMLElement>(":scope > div:not(.pm-cite-actions)") ?? pop;
+					if (text.length >= 20 && !pop.querySelector(".pm-cite-actions")) actions(plugin, content, text, () => undefined);
 				}, 300);
 			}
 		}
