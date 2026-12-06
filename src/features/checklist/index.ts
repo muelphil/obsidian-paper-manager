@@ -390,7 +390,9 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 				let cls = "pm-task-styled";
 				// Unchecked boxes (" ") use the color for the outline only; see styles.css.
 				if (s.color) props["--pm-task-color"] = s.color;
-				const svg = s.icon && s.char !== " " ? getIcon(s.icon) : null;
+				// Checked statuses always draw their marker themselves (a check without an icon of their own),
+				// because themes may replace the marker for characters such as ">".
+				const svg = s.char !== " " ? getIcon(s.icon || "check") : null;
 				if (svg) {
 					svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
 					svg.setAttribute("stroke", "black");
@@ -401,8 +403,11 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 				if (Object.keys(props).length) taskStyles.set(s.char, { cls, props });
 			}
 		}
-		// Rebuild the editor decorations with the new styles.
+		// Rebuild the editor decorations and re-render open reading views with the new styles.
 		app.workspace.updateOptions();
+		for (const leaf of app.workspace.getLeavesOfType("markdown")) {
+			if (leaf.view instanceof MarkdownView && leaf.view.getMode() === "preview") leaf.view.previewMode.rerender(true);
+		}
 	};
 	const taskChar = (text: string) => /^\s*(?:[-*+]|\d+[.)])\s+\[(.)\]/.exec(text)?.[1];
 	const styleAttr = (props: Record<string, string>) => Object.entries(props).map(([k, v]) => `${k}: ${v}`).join("; ");

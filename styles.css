@@ -1095,9 +1095,11 @@ table.pm-status-table {
 	margin-top: -16px;
 }
 
-/* Checked paper tasks are not struck through (their state is the paper's status). */
-.markdown-source-view.mod-cm6 .HyperMD-task-line.pm-paper-task[data-task]:not([data-task=" "]),
-.markdown-rendered li.task-list-item.pm-paper-task.is-checked {
+/* Checked paper tasks are not struck through (their state is the paper's status). Themes strike
+   through some characters (e.g. "-") with specific selectors; the repeated class outweighs them. */
+body .markdown-source-view.mod-cm6 .cm-line.HyperMD-task-line.pm-paper-task.pm-paper-task[data-task]:not([data-task=" "]),
+body .markdown-rendered ul li.task-list-item.pm-paper-task.pm-paper-task.is-checked[data-task]:not([data-task=" "]),
+body .markdown-rendered ol li.task-list-item.pm-paper-task.pm-paper-task.is-checked[data-task]:not([data-task=" "]) {
 	--checklist-done-decoration: none;
 	--checklist-done-color: var(--text-normal);
 	text-decoration: none;
@@ -1105,21 +1107,44 @@ table.pm-status-table {
 }
 
 /* Paper checkboxes in their status color and icon. The checklist feature sets --pm-task-color and
-   --pm-task-icon per task. The selectors are specific enough to win over themes that restyle task
-   characters such as "/" (e.g. Border), so border and background are reset completely. */
+   --pm-task-icon per task. Themes restyle checkboxes by task character (Border, Minimal, Things, …):
+   they mask the whole box, drop the border, draw gradients or replace the marker. These rules are
+   specific enough to win over them and reset every such property, so paper checkboxes look the same
+   in every theme. */
 body .markdown-source-view.mod-cm6 .HyperMD-task-line.pm-paper-task.pm-task-styled input.task-list-item-checkbox[type="checkbox"],
 body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-styled > input.task-list-item-checkbox[type="checkbox"],
 body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-styled > p > input.task-list-item-checkbox[type="checkbox"] {
+	-webkit-appearance: none;
+	appearance: none;
+	position: relative;
+	width: var(--checkbox-size);
+	height: var(--checkbox-size);
 	border: 1px solid var(--pm-task-color, var(--checkbox-border-color));
 	border-radius: var(--checkbox-radius);
 	background: transparent;
+	color: inherit;
+	box-shadow: none;
 	filter: none;
+	opacity: 1;
+	transform: none;
+	-webkit-mask: none;
+	mask: none;
+	clip-path: none;
 }
 body .markdown-source-view.mod-cm6 .HyperMD-task-line.pm-paper-task.pm-task-styled input.task-list-item-checkbox[type="checkbox"]:checked,
 body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-styled > input.task-list-item-checkbox[type="checkbox"]:checked,
 body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-styled > p > input.task-list-item-checkbox[type="checkbox"]:checked {
 	border-color: var(--pm-task-color, var(--checkbox-color));
 	background: var(--pm-task-color, var(--checkbox-color));
+}
+body .markdown-source-view.mod-cm6 .HyperMD-task-line.pm-paper-task.pm-task-styled input.task-list-item-checkbox[type="checkbox"]::before,
+body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-styled > input.task-list-item-checkbox[type="checkbox"]::before,
+body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-styled > p > input.task-list-item-checkbox[type="checkbox"]::before,
+body .markdown-source-view.mod-cm6 .HyperMD-task-line.pm-paper-task.pm-task-styled input.task-list-item-checkbox[type="checkbox"]:not(:checked)::after,
+body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-styled > input.task-list-item-checkbox[type="checkbox"]:not(:checked)::after,
+body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-styled > p > input.task-list-item-checkbox[type="checkbox"]:not(:checked)::after {
+	content: none;
+	display: none;
 }
 body .markdown-source-view.mod-cm6 .HyperMD-task-line.pm-paper-task.pm-task-icon input.task-list-item-checkbox[type="checkbox"]:checked::after,
 body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-icon > input.task-list-item-checkbox[type="checkbox"]:checked::after,
@@ -1129,16 +1154,15 @@ body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-icon > p > input
 	inset: 0;
 	width: auto;
 	height: auto;
+	margin: 0;
 	display: block;
-	background-color: var(--background-primary);
-	-webkit-mask-image: var(--pm-task-icon);
-	mask-image: var(--pm-task-icon);
-	-webkit-mask-size: 75%;
-	mask-size: 75%;
-	-webkit-mask-position: center;
-	mask-position: center;
-	-webkit-mask-repeat: no-repeat;
-	mask-repeat: no-repeat;
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
+	transform: none;
+	background: var(--background-primary);
+	-webkit-mask: var(--pm-task-icon) center / 75% no-repeat;
+	mask: var(--pm-task-icon) center / 75% no-repeat;
 }
 
 .pm-delete-list li {
