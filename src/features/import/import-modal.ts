@@ -11,6 +11,7 @@ import { attachPdf } from "../../core/attach-pdf";
 import { hasLibraryProxy, viaLibrary } from "../../core/library-proxy";
 import { Job, type ItemState } from "../../core/jobs";
 import { readPaper, resolvePdf } from "../../core/paper";
+import { renderCollectionChooser } from "../../core/collections";
 import { folderSuggest } from "../../core/suggest";
 import type PaperManagerPlugin from "../../main";
 import { extractCitationLines, extractReferences, extractTitles } from "./parse";
@@ -206,13 +207,15 @@ export class ImportModal extends Modal {
 			input.click();
 		});
 
-		new Setting(this.contentEl)
+		const collection = new Setting(this.contentEl)
 			.setName("Collection")
-			.setDesc("Folder for the new paper notes.")
-			.addText((t) => {
-				folderSuggest(this.app, t.inputEl);
-				t.setPlaceholder("Folder path").setValue(s.options.noteFolder).onChange((v) => (s.options.noteFolder = v.trim()));
-			});
+			.setDesc("Folder for the new paper notes.");
+		const chooser = collection.controlEl.createDiv("pm-collections");
+		const choose = (path: string) => {
+			s.options.noteFolder = path;
+			renderCollectionChooser(chooser, this.plugin, path, choose);
+		};
+		choose(s.options.noteFolder);
 		new Setting(this.contentEl)
 			.setName("Download PDFs")
 			.setDesc("Saves the PDF where one is openly available and links it in the note.")

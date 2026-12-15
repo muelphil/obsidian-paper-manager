@@ -6,8 +6,7 @@
 import { App, Menu, Modal, Notice, Setting, setIcon, setTooltip } from "obsidian";
 import {
 	collectionName,
-	listCollections,
-	openFolderPrompt,
+	renderCollectionChooser,
 	PAPER_DRAG_TYPE,
 	showCollectionMenu,
 } from "../../core/collections";
@@ -17,9 +16,6 @@ import type PaperManagerPlugin from "../../main";
 import { isFilterActive, sameFilter } from "./view-state";
 
 export const DRAG_TYPE = PAPER_DRAG_TYPE;
-/** Up to this many collections are shown as clickable chips; more become a dropdown. */
-const MAX_COLLECTION_CHIPS = 5;
-
 export interface FilterBarHost {
 	plugin: PaperManagerPlugin;
 	getFilter(): ViewFilter;
@@ -282,68 +278,11 @@ export class FilterBar {
 	}
 
 	private renderCollections(filter: ViewFilter): void {
-		const el = this.collectionsEl;
-		el.empty();
-		const collections = listCollections(this.host.plugin.app, this.settings);
-		if (filter.collection && !collections.includes(filter.collection)) {
-			collections.push(filter.collection);
-		}
-		if (collections.length > MAX_COLLECTION_CHIPS) {
-			this.renderCollectionDropdown(filter);
-			this.renderCollectionExtras();
-			return;
-		}
-		const chip = (label: string, path: string, icon: string) => {
-			const c = el.createEl("button", { cls: "pm-collection" });
-			if (filter.collection === path) c.addClass("is-active");
-			setIcon(c.createSpan(), icon);
-			c.createSpan({ text: label });
-			c.addEventListener("click", () => this.patch({ collection: path }));
-			return c;
-		};
-		chip("All", "", "library");
-		for (const path of collections) {
-			const c = chip(collectionName(path), path, "folder");
-			c.addEventListener("dragover", (evt) => {
-				if (!evt.dataTransfer?.types.includes(DRAG_TYPE)) return;
-				evt.preventDefault();
-				evt.dataTransfer.dropEffect = "move";
-				c.addClass("is-drop-target");
-			});
-			c.addEventListener("dragleave", () => c.removeClass("is-drop-target"));
-			c.addEventListener("drop", (evt) => {
-				c.removeClass("is-drop-target");
-				const raw = evt.dataTransfer?.getData(DRAG_TYPE);
-				if (!raw) return;
-				evt.preventDefault();
-				this.host.movePaths(JSON.parse(raw) as string[], path);
-			});
-			c.addEventListener("contextmenu", (evt) => {
-				evt.preventDefault();
-				const pinned = this.settings.pinnedCollections.includes(path);
-				const menu = new Menu();
-				menu.addItem((item) =>
-					item
-						.setTitle(pinned ? "Unpin collection" : "Pin collection (keep when empty)")
-						.setIcon(pinned ? "pin-off" : "pin")
-						.onClick(async () => {
-							if (pinned) this.settings.pinnedCollections.remove(path);
-							else this.settings.pinnedCollections.push(path);
-							await this.host.plugin.saveSettings();
-						}),
-				);
-				menu.showAtMouseEvent(evt);
-			});
-		}
-		this.renderCollectionExtras();
-	}
-
-	/** "+" to add a collection folder and an info icon explaining drag and drop. */
-	private renderCollectionExtras(): void {
-		const add = this.collectionsEl.createEl("button", { cls: "pm-collection pm-collection-add" });
-		setIcon(add.createSpan(), "plus");
-		add.setAttr("aria-label", "Add a collection folder");
-		add.addEventListener("click", () => this.addCollection());
+		const { plugin } = this.host;
+		renderCollectionChooser(this.collectionsEl, plugin, filter.collection, (collection) => this.patch({ collection }), {
+			onFolder: (button, path) => this.bindFolder(button, path),
+			onDropdown: (button) => this.bindDropdown(button),
+		});
 		const info = this.collectionsEl.createSpan({ cls: "pm-collection-info" });
 		setIcon(info, "info");
 		setTooltip(
@@ -353,51 +292,41 @@ export class FilterBar {
 		);
 	}
 
-	private addCollection(): void {
-		const { plugin } = this.host;
-		openFolderPrompt(plugin.app, "Add collection folder", async (path) => {
-			if (!plugin.settings.pinnedCollections.includes(path)) plugin.settings.pinnedCollections.push(path);
-			await plugin.saveSettings();
-			this.patch({ collection: path });
+	private bindFolder(c: HTMLButtonElement, path: string): void {
+		c.addEventListener("dragover", (evt) => {
+			if (!evt.dataTransfer?.types.includes(DRAG_TYPE)) return;
+			evt.preventDefault();
+			evt.dataTransfer.dropEffect = "move";
+			c.addClass("is-drop-target");
 		});
-	}
-
-	/** With many collections the chips are replaced by one dropdown button (also a drop target). */
-	private renderCollectionDropdown(filter: ViewFilter): void {
-		const { app } = this.host.plugin;
-		const btn = this.collectionsEl.createEl("button", { cls: "pm-collection pm-collection-dropdown" });
-		if (filter.collection) btn.addClass("is-active");
-		setIcon(btn.createSpan(), filter.collection ? "folder" : "library");
-		btn.createSpan({ text: filter.collection ? collectionName(filter.collection) : "All collections" });
-		setIcon(btn.createSpan(), "chevron-down");
-		btn.addEventListener("click", (evt) => {
+		c.addEventListener("dragleave", () => c.removeClass("is-drop-target"));
+		c.addEventListener("drop", (evt) => {
+			c.removeClass("is-drop-target");
+			const raw = evt.dataTransfer?.getData(DRAG_TYPE);
+			if (!raw) return;
+			evt.preventDefault();
+			this.host.movePaths(JSON.parse(raw) as string[], path);
+		});
+		c.addEventListener("contextmenu", (evt) => {
+			evt.preventDefault();
+			const pinned = this.settings.pinnedCollections.includes(path);
 			const menu = new Menu();
 			menu.addItem((item) =>
 				item
-					.setTitle("All collections")
-					.setIcon("library")
-					.setChecked(!filter.collection)
-					.onClick(() => this.patch({ collection: "" })),
-			);
-			menu.addSeparator();
-			for (const path of listCollections(app, this.settings)) {
-				menu.addItem((item) =>
-					item
-						.setTitle(collectionName(path))
-						.setIcon("folder")
-						.setChecked(filter.collection === path)
-						.onClick(() => this.patch({ collection: path })),
-				);
-			}
-			menu.addSeparator();
-			menu.addItem((item) =>
-				item
-					.setTitle("Add collection folder…")
-					.setIcon("plus")
-					.onClick(() => this.addCollection()),
+					.setTitle(pinned ? "Unpin collection" : "Pin collection (keep when empty)")
+					.setIcon(pinned ? "pin-off" : "pin")
+					.onClick(async () => {
+						if (pinned) this.settings.pinnedCollections.remove(path);
+						else this.settings.pinnedCollections.push(path);
+						await this.host.plugin.saveSettings();
+					}),
 			);
 			menu.showAtMouseEvent(evt);
 		});
+	}
+
+	private bindDropdown(btn: HTMLButtonElement): void {
+		const { app } = this.host.plugin;
 		btn.addEventListener("dragover", (evt) => {
 			if (!evt.dataTransfer?.types.includes(DRAG_TYPE)) return;
 			evt.preventDefault();

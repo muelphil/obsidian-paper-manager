@@ -13,7 +13,9 @@ import {
 	TFile,
 	TFolder,
 	normalizePath,
+	setIcon,
 } from "obsidian";
+import type PaperManagerPlugin from "../main";
 import { isPaper } from "./paper";
 import type { PaperManagerSettings } from "./settings";
 import { folderSuggest } from "./suggest";
@@ -208,3 +210,64 @@ export function openFolderPrompt(
 }
 /** Drag-and-drop payload type for paper paths (table titles, Papers panel). Value: JSON list of paths. */
 export const PAPER_DRAG_TYPE = "application/x-paper-manager-paths";
+
+/** The Base can show all collections and accepts drops. Imports need a concrete destination. */
+export function renderCollectionChooser(
+	el: HTMLElement,
+	plugin: PaperManagerPlugin,
+	selected: string,
+	select: (path: string) => void,
+	base?: {
+		onFolder(button: HTMLButtonElement, path: string): void;
+		onDropdown(button: HTMLButtonElement): void;
+	},
+): void {
+	el.empty();
+	const paths = listCollections(plugin.app, plugin.settings);
+	if (selected && !paths.includes(selected)) paths.push(selected);
+	const add = () => openFolderPrompt(plugin.app, "Add collection folder", async (path) => {
+		const pinned = plugin.settings.pinnedCollections;
+		if (!pinned.includes(path)) pinned.push(path);
+		await plugin.saveSettings();
+		select(path);
+	});
+	const button = (path: string, label: string) => {
+		const btn = el.createEl("button", { cls: "pm-collection" });
+		if (selected === path && (path || base)) btn.addClass("is-active");
+		setIcon(btn.createSpan(), path ? "folder" : "library");
+		btn.createSpan({ text: label });
+		if (path) btn.setAttr("aria-label", path);
+		return btn;
+	};
+	const choices = base ? ["", ...paths] : paths;
+	if (paths.length > 5) {
+		const btn = button(selected, selected ? collectionName(selected) : base ? "All collections" : "Choose collection");
+		btn.addClass("pm-collection-dropdown");
+		setIcon(btn.createSpan(), "chevron-down");
+		btn.addEventListener("click", (evt) => {
+			const menu = new Menu();
+			for (const path of choices) {
+				menu.addItem((item) => item
+					.setTitle(path ? collectionName(path) : "All collections")
+					.setIcon(path ? "folder" : "library")
+					.setChecked(selected === path)
+					.onClick(() => select(path)));
+				if (!path) menu.addSeparator();
+			}
+			menu.addSeparator();
+			menu.addItem((item) => item.setTitle("Add collection folder…").setIcon("plus").onClick(add));
+			menu.showAtMouseEvent(evt);
+		});
+		base?.onDropdown(btn);
+	} else {
+		for (const path of choices) {
+			const btn = button(path, path ? collectionName(path) : "All");
+			btn.addEventListener("click", () => select(path));
+			if (path) base?.onFolder(btn, path);
+		}
+	}
+	const plus = el.createEl("button", { cls: "pm-collection pm-collection-add" });
+	setIcon(plus.createSpan(), "plus");
+	plus.setAttr("aria-label", "Add a collection folder");
+	plus.addEventListener("click", add);
+}
