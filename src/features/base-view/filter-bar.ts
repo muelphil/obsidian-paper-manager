@@ -11,7 +11,7 @@ import {
 	showCollectionMenu,
 } from "../../core/collections";
 import { emptyFilter, type SavedView, type ViewFilter } from "../../core/settings";
-import { addSearchClear, statusColor, tagColor } from "../../core/ui";
+import { addSearchClear, tagColor } from "../../core/ui";
 import type PaperManagerPlugin from "../../main";
 import { isFilterActive, sameFilter } from "./view-state";
 
@@ -69,6 +69,7 @@ export class FilterBar {
 	private applyMode: () => void = () => undefined;
 	private viewsEl: HTMLElement;
 	private collectionsEl: HTMLElement;
+	private statusLabel: HTMLElement;
 	private chipsEl: HTMLElement;
 	private countEl: HTMLElement;
 
@@ -131,7 +132,7 @@ export class FilterBar {
 			this.host.plugin.runImport({ folder: this.host.getFilter().collection }),
 		);
 
-		this.addStatusButton(top);
+		this.statusLabel = this.addStatusButton(top);
 		this.viewsEl = top.createDiv("pm-saved-views");
 		this.countEl = top.createDiv("pm-count");
 
@@ -150,15 +151,15 @@ export class FilterBar {
 		this.host.setFilter({ ...this.host.getFilter(), ...change });
 	}
 
-	private addStatusButton(parent: HTMLElement): void {
+	private addStatusButton(parent: HTMLElement): HTMLElement {
 		const btn = parent.createEl("button", { cls: "pm-bar-button" });
 		setIcon(btn.createSpan(), "circle-dot");
-		btn.createSpan({ text: "Status" });
+		const label = btn.createSpan({ text: "Status" });
 		btn.addEventListener("click", (evt) => {
 			const filter = this.host.getFilter();
 			const menu = new Menu();
 			const names = this.settings.statuses.map((s) => s.name);
-			for (const extra of filter.statuses) if (!names.includes(extra)) names.push(extra);
+			for (const extra of filter.statuses) if (extra && !names.includes(extra)) names.push(extra);
 			for (const name of names) {
 				menu.addItem((item) =>
 					item
@@ -175,6 +176,7 @@ export class FilterBar {
 			);
 			menu.showAtMouseEvent(evt);
 		});
+		return label;
 	}
 
 	private toggleStatus(name: string): void {
@@ -349,16 +351,19 @@ export class FilterBar {
 		const el = this.chipsEl;
 		el.empty();
 		// The collection has its own row, so it does not need a chip here.
-		el.toggle(isFilterActive({ ...filter, collection: "" }));
-		const chip = (text: string, onRemove: () => void, color?: string) => {
+		this.statusLabel.setText(filter.statuses.length ? `Status (${filter.statuses.length})` : "Status");
+		if (!isFilterActive({ ...filter, collection: "" })) return;
+		const chip = (text: string, onRemove: () => void, color?: string, icon?: string) => {
 			const c = el.createSpan({ cls: "pm-pill is-selected" });
 			if (color) c.style.setProperty("--pm-pill-color", color);
+			if (icon) setIcon(c.createSpan("pm-filter-icon"), icon);
 			c.createSpan({ text });
 			const x = c.createSpan({ cls: "pm-pill-x", text: "×" });
 			x.addEventListener("click", onRemove);
 		};
 		for (const status of filter.statuses) {
-			chip(status || "no status", () => this.toggleStatus(status), statusColor(this.settings, status));
+			const option = this.settings.statuses.find((s) => s.name === status);
+			chip(status || "No status", () => this.toggleStatus(status), option?.color, option?.icon || "circle");
 		}
 		for (const tag of filter.tags) {
 			chip(

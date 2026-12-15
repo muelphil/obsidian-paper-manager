@@ -226,6 +226,14 @@ input.pm-search-input {
 .pm-active-filters {
 	margin-left: auto;
 }
+.pm-active-filters:empty {
+	display: none;
+}
+.pm-filter-icon {
+	display: inline-flex;
+	color: var(--pm-pill-color);
+	--icon-size: 14px;
+}
 .pm-collection-add {
 	padding: 0 6px;
 	background: none;
