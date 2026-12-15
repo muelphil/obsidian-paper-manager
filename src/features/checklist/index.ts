@@ -58,11 +58,23 @@ export function statusMenuTitle(status: StatusOption | undefined, name: string, 
  * elsewhere on the line stay where they are.
  */
 function replaceChanged(editor: Editor, line: number, before: string, after: string): void {
+	if (before === after) return;
 	let start = 0;
 	while (start < before.length && start < after.length && before[start] === after[start]) start++;
 	let end = 0;
 	while (end < before.length - start && end < after.length - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
-	editor.replaceRange(after.slice(start, after.length - end), { line, ch: start }, { line, ch: before.length - end });
+	const text = after.slice(start, after.length - end);
+	// A synchronized checkbox may be far from the cursor. Keep the viewport on the task.
+	const cm = (editor as Editor & { cm?: EditorView }).cm;
+	if (cm) {
+		const offset = cm.state.doc.line(line + 1).from;
+		cm.dispatch({
+			changes: { from: offset + start, to: offset + before.length - end, insert: text },
+			scrollIntoView: false,
+		});
+	} else {
+		editor.replaceRange(text, { line, ch: start }, { line, ch: before.length - end });
+	}
 }
 
 export function registerChecklistSync(plugin: PaperManagerPlugin): void {
@@ -281,9 +293,7 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 	const pickForLines = (file: TFile, targets: TaskTarget[]) => async (status: StatusOption | undefined, name: string) => {
 		// Statuses first: the checkbox edits below then find them set and add no notice per paper.
 		const papers = [...new Map(targets.flatMap((t) => t.papers).map((p): [string, TFile] => [p.path, p])).values()];
-		const quiet = papers.length > 1;
-		for (const paper of papers) await applyStatus(paper, name, status?.char || undefined, quiet);
-		if (quiet) new Notice(`${papers.length} papers → ${name || "no status"}`, 2500);
+		for (const paper of papers) await applyStatus(paper, name, status?.char || undefined, true);
 		if (status?.char) {
 			const ed = editorFor(file);
 			const setLine = (text: string) => {
@@ -340,7 +350,7 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 				const lines = view.data.split("\n");
 				line = lines.findIndex((l) => TASK.test(l) && l.includes(text.slice(0, 20)));
 			} else {
-				const cm = (view.editor as unknown as { cm?: { posAtDOM(n: Node): number; state: { doc: { lineAt(p: number): { number: number } } } } }).cm;
+				const cm = (view.editor as Editor & { cm?: EditorView }).cm;
 				if (cm) line = cm.state.doc.lineAt(cm.posAtDOM(checkbox)).number - 1;
 			}
 			if (line < 0) return;
