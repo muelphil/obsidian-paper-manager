@@ -1,5 +1,8 @@
 # Paper Manager++
 
+Use **Search the docs** in the sidebar or press **Ctrl+K** (**Cmd+K** on Mac). Search for a command
+such as [Rewrite a section](features/ai.md#rewrite-a-section) and press **Enter** to open the first result.
+
 **Organize, import and summarize scientific papers in Obsidian.**
 
 Paper Manager++ turns your vault into a research library. Each paper is a regular Markdown note with

@@ -23,7 +23,11 @@ Below the properties (Settings → General → *Show the action bar in paper not
 - **BibTeX**: copies the BibTeX entry,
 - **Move**: moves the paper to another collection,
 - **Summarize**: writes a summary with your model (see [AI features](ai.md)),
-- **`⋯`**: more actions (export, find PDF, suggest tags, fill a property, rewrite a section, …).
+- **`⋯`** opens more actions, including export, tag suggestions and [Rewrite a section](ai.md#rewrite-a-section).
+
+**Find PDF & complete metadata** appears when the paper lacks a linked PDF, year, abstract or source
+(URL or identifier). **Open with institutional access** appears for a missing PDF when a
+[library proxy](../configuration/institutional-access.md) and a publisher link are available.
 
 ## Adding a PDF
 

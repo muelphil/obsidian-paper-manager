@@ -22,12 +22,32 @@ menu entries are dimmed; clicking one explains what is missing and opens the AI 
 - **After summarizing**, the paper can get a status (*Status after summarizing*).
 - Several papers are summarized at once (the *at once* setting of the summarizer model).
 
+## Rewrite a section
+
+Use **Rewrite a section (LLM)** to ask for a new draft of one part of a paper note. For example,
+you could turn a long Methods section into a checklist while keeping the rest of the note as it is.
+
+1. Open a paper note and choose **⋯ → Rewrite a section (LLM)** on the action bar. You can also run
+   **Rewrite a section of the current paper note (LLM)** from the command palette.
+2. Pick a Markdown heading. The selection includes the heading and everything up to the next heading
+   at the same or a higher level. For example, `## Methods` includes `### Participants` and stops
+   before `## Results`. If the note has no headings, add one first.
+3. Edit the instruction and choose **Generate**. Try “List the steps in order, keep the sample sizes
+   and flag any missing details.”
+4. Review the rendered draft. **Try again** generates another version with the same instruction.
+   **Discard** leaves the note alone. Only **Replace section** writes the draft into the note,
+   including the heading and any subsections. The PDF and note properties stay unchanged.
+
+**What the model sees** depends on the available material. The [model for other tasks](../configuration/ai-models.md)
+receives your instruction, the selected section, the title, authors, year, abstract, the first 6,000
+characters of the note body and text extracted from the linked PDF up to the configured limit.
+You can use this without a PDF. Check the draft against the paper before accepting it.
+
 ## Other tasks
 
 - **Suggest tags**: proposes tags, preferring tags you already use; you pick which to add.
 - **Fill a property (LLM)**: fills one property for many papers, for example `datasets`, to compare them in
   the table.
-- **Rewrite a section**: rewrites a section of the note, with a review before anything changes.
 - **Find papers in a note**: see [Papers mentioned in a note](note-import.md).
 
 Without a model, **Set a property…** writes the same value into all selected papers (for example
@@ -35,7 +55,7 @@ Without a model, **Set a property…** writes the same value into all selected p
 
 ## Progress and logs
 
-Every AI action opens a progress dialog with one row per paper or step and live progress while the model
+Batch jobs open a progress dialog with one row per paper or step and live progress while the model
 answers (reasoning and answer as they stream in, on desktop). Only the list scrolls; the summary and buttons
 stay visible.
 
