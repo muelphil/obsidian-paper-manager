@@ -118,6 +118,37 @@ test(async function selection({ p, v, root, q, until, close, check }) {
 	check(box()[0].checked && !box()[0].disabled, "Single missing PDF");
 });
 
+test(async function previewAndMissingPdfs({ p, v, root, q, until, check }) {
+	p.settings.import.downloadPdf = true;
+	const row = title => ({
+		input: title, state: "new", selected: true,
+		meta: { title, authors: ["Tester"], date: "2025", arxivId: "", doi: "", url: "", pdfUrl: "", venue: "", abstract: "Example abstract", provider: "test" },
+	});
+	const local = { ...row("Local"), localPdf: { name: "Local.pdf", data: new TextEncoder().encode("%PDF-1.4").buffer } };
+	p.runImport({ folder: root, candidates: [local, row("Missing")] });
+	q(".pm-import-expand").click();
+	const border = getComputedStyle(q(".pm-import-abstract"));
+	check(border.borderTopLeftRadius === "0px" && border.borderBottomLeftRadius === "0px", "Abstract corners");
+	for (const cell of [q(".pm-import-source"), q(".pm-import-badge").parentElement]) {
+		const style = getComputedStyle(cell);
+		check(style.verticalAlign === "middle" && style.textAlign === "left", "Source/status alignment");
+	}
+	const action = () => q(".pm-import-buttons .mod-cta");
+	action().click();
+	await until(() => action()?.innerText === "Add 1 missing PDF");
+	action().click();
+	check(q(".pm-import-table tbody").innerText.includes("Missing") && !q(".pm-import-table tbody").innerText.includes("Local"), "Only missing PDFs");
+	const hint = q(".pm-import-buttons").previousElementSibling;
+	check(hint.innerText.includes("downloaded automatically"), "Download explanation");
+	const pdf = await v.create(root + "/Shared/Missing.pdf", "%PDF-1.4");
+	const paper = v.getFileByPath(root + "/Papers/Missing.md");
+	await app.fileManager.processFrontMatter(paper, fm => { fm.pdf = "[[" + pdf.path + "]]"; });
+	await until(() => q(".pm-pdf-ok") && !hint.offsetHeight);
+	q(".pm-import-buttons button").click();
+	check(action().innerText === "Done", "Back should reflect attachment");
+	action().click();
+});
+
 test(async function writePapers({ p, v, root, q, until, check }) {
 	const candidate = title => ({
 		input: title, state: "new", selected: true,
@@ -139,6 +170,58 @@ test(async function writePapers({ p, v, root, q, until, check }) {
 		}
 		q(".pm-import-buttons button:nth-child(2)").click();
 		await until(() => !q(".pm-import-modal"));
+	}
+});
+
+test(async function latePdfLink({ p, v, root, q, until, check }) {
+	const candidate = title => ({
+		input: title, state: "new", selected: true,
+		meta: { title, authors: [], date: "2025", arxivId: "", doi: "", url: "", pdfUrl: "", venue: "", abstract: "", provider: "test" },
+	});
+	p.runImport({ folder: root, candidates: [candidate("First"), candidate("Second")] });
+	const action = () => q(".pm-import-buttons .mod-cta");
+	action().click();
+	await until(() => action()?.innerText === "Add 2 missing PDFs");
+	action().click();
+	check(q(".pm-import-buttons").previousElementSibling.innerText.includes("downloads are off"), "No download attempted");
+	q(".pm-import-buttons button").click();
+	for (const name of ["First", "Second"]) {
+		const pdf = await v.create(root + "/" + name + ".pdf", "%PDF-1.4");
+		const paper = v.getFileByPath(root + "/Papers/" + name + ".md");
+		await app.fileManager.processFrontMatter(paper, fm => { fm.pdf = "[[" + pdf.path + "]]"; });
+		const expected = name === "First" ? "Add 1 missing PDF" : "Done";
+		await until(() => action()?.innerText === expected);
+	}
+	action().click();
+});
+
+test(async function noteMenu({ p, v, root, q, until, wait, check }) {
+	p.settings.import.libraryProxy = "proxy.example.org";
+	p.settings.noteBar = true;
+	const pdf = await v.create(root + "/Test.pdf", "%PDF-1.4");
+	const leaf = app.workspace.getLeaf("tab");
+	try {
+		for (const [name, hasPdf, metadata] of [["Full", true, true], ["Metadata", true, false], ["Missing", false, true]]) {
+			const note = await v.create(root + "/" + name + ".md", [
+				"---", "tags: [" + root + "]", "url: https://example.org", "date: 2025",
+				hasPdf ? "pdf: '[[" + pdf.path + "]]'" : "", metadata ? "abstract: Summary" : "", "---", "Body",
+			].join("\n"));
+			await until(() => app.metadataCache.getFileCache(note)?.frontmatter);
+			await leaf.openFile(note);
+			const bar = () => leaf.view.containerEl.querySelector(".pm-note-bar");
+			await until(() => bar()?.dataset.path === note.path);
+			[...bar().querySelectorAll("button")].at(-1).click();
+			await until(() => q(".menu")?.innerText.includes("Rewrite a section"));
+			const menu = q(".menu").innerText;
+			await wait(200);
+			document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+			await until(() => !q(".menu"));
+			check(menu.includes("Find PDF") === (!hasPdf || !metadata), name + " metadata");
+			check(menu.includes("institutional access") === !hasPdf, name + " access");
+		}
+	} finally {
+		await leaf.view.save?.();
+		leaf.detach();
 	}
 });
 
