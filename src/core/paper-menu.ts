@@ -6,7 +6,7 @@ import { Menu, Notice, TFile } from "obsidian";
 import type PaperManagerPlugin from "../main";
 import { markAiItem } from "./ai-gate";
 import { hasLibraryProxy, viaLibrary } from "./library-proxy";
-import { readPaper } from "./paper";
+import { readPaper, resolvePdf } from "./paper";
 import { SetPropertyModal } from "./set-property";
 
 /** Menu title with the paper count right-aligned in a muted colour (only for several papers). */
@@ -21,8 +21,16 @@ function counted(title: string, n: number): string | DocumentFragment {
 export function addPaperActions(menu: Menu, plugin: PaperManagerPlugin, files: TFile[], options: { noteOpen?: boolean } = {}): void {
 	const n = files.length;
 	menu.addItem((item) => item.setTitle(counted("Export…", n)).setIcon("file-output").onClick(() => plugin.runExport(files)));
-	menu.addItem((item) => item.setTitle(counted("Find PDF & complete metadata", n)).setIcon("file-search").onClick(() => plugin.runFindPdf(files)));
-	if (hasLibraryProxy(plugin.settings)) {
+	const note = options.noteOpen && n === 1 ? readPaper(plugin.app, files[0], plugin.settings) : null;
+	const hasPdf = note && !!resolvePdf(plugin.app, note);
+	const fm = note && plugin.app.metadataCache.getFileCache(note.file)?.frontmatter;
+	// Venue and individual identifiers can legitimately be absent, especially for preprints.
+	const hasMetadata = !!(note?.year && typeof fm?.abstract === "string" && fm.abstract.trim()
+		&& (note.url || note.paperId || fm.doi || fm.arxivId));
+	if (!hasPdf || !hasMetadata) {
+		menu.addItem((item) => item.setTitle(counted("Find PDF & complete metadata", n)).setIcon("file-search").onClick(() => plugin.runFindPdf(files)));
+	}
+	if (!hasPdf && hasLibraryProxy(plugin.settings) && (!note || publisherPage(plugin, note.file))) {
 		menu.addItem((item) =>
 			item
 				.setTitle(counted("Open with institutional access", n))
@@ -52,16 +60,16 @@ export function addPaperActions(menu: Menu, plugin: PaperManagerPlugin, files: T
 	}
 }
 
+function publisherPage(plugin: PaperManagerPlugin, file: TFile): string {
+	const fm = plugin.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+	const doi = typeof fm.doi === "string" ? fm.doi.trim() : "";
+	const url = readPaper(plugin.app, file, plugin.settings).url;
+	return doi && !/^10\.48550\//i.test(doi) ? `https://doi.org/${doi}` : /^https?:/.test(url) ? url : "";
+}
+
 /** Opens the papers' pages through the library proxy (at most 25 at once). */
 function openViaLibrary(plugin: PaperManagerPlugin, files: TFile[]): void {
-	const pages = files
-		.map((f) => {
-			const fm = plugin.app.metadataCache.getFileCache(f)?.frontmatter ?? {};
-			const doi = typeof fm.doi === "string" ? fm.doi.trim() : "";
-			const url = readPaper(plugin.app, f, plugin.settings).url;
-			return doi && !/^10\.48550\//i.test(doi) ? `https://doi.org/${doi}` : /^https?:/.test(url) ? url : "";
-		})
-		.filter(Boolean);
+	const pages = files.map((file) => publisherPage(plugin, file)).filter(Boolean);
 	if (pages.length === 0) {
 		new Notice("None of these papers has a DOI or link to open.");
 		return;
