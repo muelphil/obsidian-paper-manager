@@ -11,14 +11,13 @@ import { attachPdf } from "../../core/attach-pdf";
 import { hasLibraryProxy, viaLibrary } from "../../core/library-proxy";
 import { Job, type ItemState } from "../../core/jobs";
 import { readPaper, resolvePdf } from "../../core/paper";
-import { renderCollectionChooser } from "../../core/collections";
-import { folderSuggest } from "../../core/suggest";
+import { paperFolderOf, renderCollectionChooser } from "../../core/collections";
 import type PaperManagerPlugin from "../../main";
 import { extractCitationLines, extractReferences, extractTitles } from "./parse";
 import { LibraryIndex, resolveBibtex, resolveCitations, resolveReferences, resolveTitles } from "./resolve";
 import type { ImportMode } from "../../core/settings";
 import { applyApiKeys } from "./sources/keys";
-import type { Candidate, CandidateState, ImportOptions, ImportResult } from "./types";
+import type { Candidate, CandidateState, ImportResult } from "./types";
 import { PaperWriter } from "./writer";
 import { getBinary } from "../../core/http";
 import { multiPdfDropZone, type DropTarget, type MultiDropZone } from "./pdf-drop";
@@ -42,7 +41,7 @@ export class ImportSession {
 	pdfPapers: PdfPaper[] = [];
 	text = "";
 	mode: ImportMode;
-	options: ImportOptions;
+	collection: string;
 	/** Dialog title, e.g. "Import papers from <note>". */
 	title = "Import papers";
 	/** Runs once when the import job finished, with every input mapped to its note. */
@@ -70,11 +69,7 @@ export class ImportSession {
 			this.candidates = defaults.candidates;
 			this.step = 2;
 		}
-		this.options = {
-			noteFolder: s.noteFolder || defaults.folder || "",
-			pdfFolder: s.pdfFolder,
-			downloadPdf: s.downloadPdf,
-		};
+		this.collection = s.noteFolder || defaults.folder || "";
 	}
 }
 
@@ -98,6 +93,7 @@ export class ImportModal extends Modal {
 	private unsubscribe: (() => void) | null = null;
 	/** Papers whose abstract is shown in step 2. */
 	private openAbstracts = new Set<Candidate>();
+	private reviewed = new WeakSet<Candidate>();
 
 	constructor(
 		private plugin: PaperManagerPlugin,
@@ -148,57 +144,40 @@ export class ImportModal extends Modal {
 		this.setTitle(this.session.title);
 		this.steps(1);
 
-		const area = this.contentEl.createEl("textarea", { cls: "pm-import-text" });
-		area.rows = 9;
+		const placeholders: Record<ImportMode, string> = {
+			ids: "Paste links, DOIs or IDs, e.g. https://arxiv.org/abs/2407.11005",
+			titles: "Paste one paper title per line",
+			references: "Paste one reference per line or paragraph",
+			bibtex: "Paste BibTeX entries or load a .bib file",
+		};
+		const tools = this.contentEl.createDiv("pm-import-tools");
+		const mode = tools.createEl("select", { cls: "dropdown", attr: { "aria-label": "Find papers by" } });
+		for (const [value, text] of Object.entries({
+			ids: "Links and identifiers", titles: "Paper titles", references: "Reference list", bibtex: "BibTeX",
+		})) mode.createEl("option", { value, text });
+		mode.value = s.mode;
+		const load = tools.createEl("button", { text: "Load file…" });
+		const area = this.contentEl.createEl("textarea", { cls: "pm-import-text", attr: { "aria-label": "Paper input" } });
+		area.rows = 7;
 		area.value = s.text;
-		const hint = this.contentEl.createDiv("pm-import-hint");
-		const texts: Record<ImportMode, [string, string]> = {
-			ids: [
-				"Paste text containing links or identifiers:\nhttps://arxiv.org/abs/2407.11005\n2310.11511\nhttps://aclanthology.org/2023.acl-long.557/\nhttps://doi.org/10.1145/3626772.3657660",
-				"Recognized: arXiv (also alphaXiv, Hugging Face papers), ACL Anthology, OpenReview, bioRxiv / medRxiv, PubMed / PMC / Europe PMC, PMLR, NeurIPS, CVF, DBLP, HAL, SSRN, Zenodo, DOIs, and article pages of major publishers (IEEE, ACM, Springer, Elsevier, Wiley, Nature, …).",
-			],
-			titles: [
-				"One paper title per line:\nSelf-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
-				"Titles are searched on arXiv, OpenAlex and Semantic Scholar; uncertain matches are flagged for you to check.",
-			],
-			references: [
-				"One reference per line (or per paragraph), e.g. copied from a paper's bibliography:\nLewis, P., et al. 2020. Retrieval-augmented generation for knowledge-intensive NLP tasks. NeurIPS.",
-				"Each entry is matched with Crossref's reference search (plus any arXiv id / DOI it contains).",
-			],
-			bibtex: [
-				"Paste BibTeX entries:\n@inproceedings{lewis2020rag, title = {Retrieval-Augmented Generation for …}, …}",
-				"Entries with an arXiv id or DOI get full metadata; others are imported as written (with an arXiv PDF if one is found).",
-			],
+		area.placeholder = placeholders[s.mode];
+		mode.addEventListener("change", () => {
+			s.mode = mode.value as ImportMode;
+			area.placeholder = placeholders[s.mode];
+		});
+		const syncInput = () => {
+			s.text = area.value;
+			find.disabled = !s.text.trim();
 		};
-		const placeholder = () => {
-			area.placeholder = texts[s.mode][0];
-			hint.setText(texts[s.mode][1]);
-		};
-		placeholder();
-		area.addEventListener("input", () => (s.text = area.value));
-
-		new Setting(this.contentEl)
-			.setName("Find papers by")
-			.addDropdown((d) =>
-				d
-					.addOption("ids", "Links and identifiers in the text")
-					.addOption("titles", "Titles, one per line")
-					.addOption("references", "Reference list entries")
-					.addOption("bibtex", "BibTeX entries")
-					.setValue(s.mode)
-					.onChange((v) => {
-						s.mode = v as ImportMode;
-						placeholder();
-					}),
-			);
-		const load = this.contentEl.createEl("a", { cls: "pm-link-button", text: "Load text from a file (.bib, .txt, .md)…" });
+		area.addEventListener("input", syncInput);
 		load.addEventListener("click", () => {
-			const input = createEl("input", { type: "file", attr: { accept: ".bib,.txt,.md,.ris" } });
+			const input = createEl("input", { type: "file", attr: { accept: ".bib,.txt,.md" } });
 			input.addEventListener("change", () => void (async () => {
 				const file = input.files?.[0];
 				if (!file) return;
 				s.text = await file.text();
 				area.value = s.text;
+				syncInput();
 				if (/\.bib$/i.test(file.name)) {
 					s.mode = "bibtex";
 					this.render();
@@ -207,31 +186,22 @@ export class ImportModal extends Modal {
 			input.click();
 		});
 
-		const collection = new Setting(this.contentEl)
-			.setName("Collection")
-			.setDesc("Folder for the new paper notes.");
-		const chooser = collection.controlEl.createDiv("pm-collections");
+		this.collectionChooser();
+		const actions = this.contentEl.createDiv("pm-import-buttons");
+		const find = actions.createEl("button", { cls: "mod-cta", text: "Find papers" });
+		find.addEventListener("click", () => void this.lookup());
+		syncInput();
+		window.setTimeout(() => area.focus(), 0);
+	}
+
+	private collectionChooser(): void {
+		const row = new Setting(this.contentEl).setName("Collection");
+		const chooser = row.controlEl.createDiv("pm-collections");
 		const choose = (path: string) => {
-			s.options.noteFolder = path;
+			this.session.collection = path;
 			renderCollectionChooser(chooser, this.plugin, path, choose);
 		};
-		choose(s.options.noteFolder);
-		new Setting(this.contentEl)
-			.setName("Download PDFs")
-			.setDesc("Saves the PDF where one is openly available and links it in the note.")
-			.addToggle((t) => t.setValue(s.options.downloadPdf).onChange((v) => (s.options.downloadPdf = v)))
-			.addText((t) => {
-				folderSuggest(this.app, t.inputEl);
-				t.setPlaceholder("PDF folder").setValue(s.options.pdfFolder).onChange((v) => (s.options.pdfFolder = v.trim()));
-			});
-
-		new Setting(this.contentEl).addButton((b) =>
-			b
-				.setButtonText("Find papers")
-				.setCta()
-				.onClick(() => void this.lookup()),
-		);
-		window.setTimeout(() => area.focus(), 0);
+		choose(this.session.collection);
 	}
 
 	private async lookup(): Promise<void> {
@@ -250,8 +220,6 @@ export class ImportModal extends Modal {
 		// Remember the choices for next time.
 		const saved = this.plugin.settings.import;
 		saved.mode = s.mode;
-		saved.downloadPdf = s.options.downloadPdf;
-		saved.pdfFolder = s.options.pdfFolder;
 		void this.plugin.saveSettings();
 
 		this.contentEl.empty();
@@ -280,16 +248,17 @@ export class ImportModal extends Modal {
 		const s = this.session;
 		this.setTitle(this.session.title);
 		this.steps(2);
+		if (!s.collection && s.candidates.some((c) => importable(c) && !c.existing)) this.collectionChooser();
 
 		const count = (state: CandidateState) => s.candidates.filter((c) => c.state === state).length;
 		const parts = [
-			`${count("new")} new`,
+			count("new") ? `${count("new")} new` : "",
 			count("exists") ? `${count("exists")} already in the vault` : "",
 			count("uncertain") ? `${count("uncertain")} to check` : "",
 			count("notfound") + count("error") ? `${count("notfound") + count("error")} not found` : "",
 		].filter(Boolean);
 		const hint = this.contentEl.createDiv("pm-import-hint pm-import-hint-row");
-		hint.createSpan({ text: `Found ${s.candidates.length}: ${parts.join(", ")}. Select the papers to import.` });
+		hint.createSpan({ text: parts.join(" · ") || "No matches" });
 		const withAbstract = s.candidates.filter((c) => abstractOf(c));
 		const toggleAll = hint.createEl("a", { cls: "pm-inline-action" });
 
@@ -299,23 +268,12 @@ export class ImportModal extends Modal {
 		const allBox = head.createEl("th", { cls: "pm-import-check-col" }).createEl("input", { type: "checkbox" });
 		allBox.setAttr("aria-label", "Select all");
 		const rowBoxes: { c: Candidate; box: HTMLInputElement }[] = [];
-		const syncAll = () => {
-			// Rows that were not found do not count: "all" means every paper that can be imported.
-			const selectable = rowBoxes.filter((r) => !r.box.disabled && importable(r.c));
-			allBox.disabled = selectable.length === 0;
-			const n = selectable.filter((r) => r.c.selected).length;
-			allBox.checked = n > 0 && n === selectable.length;
-			allBox.indeterminate = n > 0 && n < selectable.length;
-		};
 		allBox.addEventListener("change", () => {
-			for (const r of rowBoxes) {
-				// Papers already in the vault are linked anyway; select-all does not import them again.
-				if (r.box.disabled || r.c.existing || !importable(r.c)) continue;
-				r.c.selected = allBox.checked;
-				r.box.checked = allBox.checked;
+			for (const { c, box } of rowBoxes) {
+				if (box.disabled) continue;
+				c.selected = box.checked = allBox.checked;
 			}
-			updateButton();
-			syncAll();
+			syncSelection();
 		});
 		for (const label of ["Paper", "Source", "Status"]) head.createEl("th", { text: label });
 		head.createEl("th", { cls: "pm-import-expand-col", attr: { "aria-label": "Abstract" } });
@@ -334,30 +292,42 @@ export class ImportModal extends Modal {
 			drawToggleAll();
 		});
 
-		let importButton: HTMLButtonElement | null = null;
-		const updateButton = () => {
-			const n = s.candidates.filter((c) => c.selected && !c.existing).length;
-			// Importing from a note: papers already in the vault are linked even when nothing new is imported.
-			const toLink = s.onFinished ? s.candidates.filter((c) => c.existing && c.anchor).length : 0;
-			if (!importButton) return;
-			const parts = [n ? `Import ${n} paper${n === 1 ? "" : "s"}` : "", toLink ? `${n ? "link" : "Link"} ${toLink} in the note` : ""].filter(Boolean);
-			importButton.setText(parts.length ? parts.join(" and ") : "Nothing selected");
-			importButton.disabled = parts.length === 0;
+		let importButton!: HTMLButtonElement;
+		const toLink = s.onFinished ? s.candidates.filter((c) => c.existing && c.anchor).length : 0;
+		const syncSelection = () => {
+			const selectable = rowBoxes.filter(({ box }) => !box.disabled);
+			const selected = selectable.filter(({ c }) => c.selected);
+			allBox.disabled = selectable.length === 0;
+			allBox.checked = selected.length > 0 && selected.length === selectable.length;
+			allBox.indeterminate = selected.length > 0 && selected.length < selectable.length;
+
+			const n = selected.filter(({ c }) => !c.existing).length;
+			const missing = new Set(selected.map(({ c }) => c.existing).filter(Boolean)).size;
+			const actions = [
+				n ? `Import ${n} paper${n === 1 ? "" : "s"}` : "",
+				toLink ? `${n ? "link" : "Link"} ${toLink} in the note` : "",
+			].filter(Boolean);
+			if (!actions.length && missing) actions.push(`Add ${missing} missing PDF${missing === 1 ? "" : "s"}`);
+			importButton.disabled = actions.length === 0;
+			importButton.toggleClass("mod-cta", !importButton.disabled);
+			importButton.setText(actions.join(" and ") || "Nothing selected");
 		};
 
 		for (const c of s.candidates) {
 			const tr = body.createEl("tr", { cls: `is-${c.state}` });
 			const check = tr.createEl("td", { cls: "pm-import-check-col" }).createEl("input", { type: "checkbox" });
-			// Papers already in the vault are not imported again; they are linked (document import) — shown
-			// as checked and locked.
-			check.checked = c.existing ? true : c.selected;
-			check.disabled = !c.meta || !!c.existing;
-			if (c.existing) check.setAttr("aria-label", "Already in your vault — not imported again");
+			const complete = !!c.existing && !!this.existingPdf(c.existing);
+			check.disabled = complete || !importable(c);
+			if (check.disabled) c.selected = false;
+			else if (c.existing && !this.reviewed.has(c)) c.selected = true;
+			this.reviewed.add(c);
+			check.checked = c.selected;
+			const action = complete ? "PDF already attached" : check.disabled ? "Unavailable" : c.existing ? "Add missing PDF" : "Import";
+			check.setAttr("aria-label", action + " — " + (c.meta?.title || c.input));
 			rowBoxes.push({ c, box: check });
 			check.addEventListener("change", () => {
 				c.selected = check.checked;
-				updateButton();
-				syncAll();
+				syncSelection();
 			});
 			const paper = tr.createEl("td");
 			// Found papers show their title; for the others the input is shown, so the user can see what failed.
@@ -370,9 +340,9 @@ export class ImportModal extends Modal {
 				const authors = c.meta.authors.slice(0, 3).join(", ") + (c.meta.authors.length > 3 ? " et al." : "");
 				paper.createDiv({ cls: "pm-import-sub", text: [authors, year, c.meta.venue].filter(Boolean).join(" · ") });
 			}
-			if (c.meta && c.message) paper.createDiv({ cls: "pm-import-sub pm-import-message", text: c.message });
+			if (c.meta && c.message && c.message !== "already in the vault") paper.createDiv({ cls: "pm-import-sub pm-import-message", text: c.message });
 			tr.createEl("td", { cls: "pm-import-source", text: c.meta?.provider ?? "" });
-			const badge = tr.createEl("td").createSpan({ cls: `pm-import-badge is-${c.state}`, text: STATE_LABEL[c.state] });
+			const badge = tr.createEl("td").createSpan({ cls: `pm-import-badge is-${c.state}`, text: c.existing ? (complete ? "In vault · PDF attached" : "In vault · PDF missing") : STATE_LABEL[c.state] });
 			if (c.existing) {
 				const existing = c.existing;
 				badge.addClass("is-clickable");
@@ -418,10 +388,9 @@ export class ImportModal extends Modal {
 		}
 		buttons.addButton((b) => {
 			importButton = b.buttonEl;
-			b.setCta().onClick(() => this.startImport());
+			b.onClick(() => this.startImport());
 		});
-		updateButton();
-		syncAll();
+		syncSelection();
 	}
 
 	/** Bulk actions for the papers that still have no PDF (step 4). */
@@ -492,18 +461,22 @@ export class ImportModal extends Modal {
 
 	private startImport(): void {
 		const s = this.session;
-		if (!s.options.noteFolder && s.candidates.some((c) => c.selected)) {
-			new Notice("Choose a collection folder for the new notes first (Settings → Import, or the input step).");
-			if (!s.onFinished) {
-				s.step = 1;
-				this.render();
-			}
+		if (!s.collection && s.candidates.some((c) => c.selected && !c.existing && importable(c))) {
+			new Notice("Choose a collection for new notes.");
 			return;
 		}
-		const selected = s.candidates.filter((c) => c.selected && c.meta && !c.existing);
+		const selected = s.candidates.filter((c) => c.selected && importable(c) && !c.existing);
+		if (!selected.length && !s.candidates.some((c) => c.existing && c.anchor && s.onFinished)) {
+			s.pdfPapers = this.withoutPdf();
+			if (s.pdfPapers.length) s.step = 4;
+			this.render();
+			return;
+		}
+		const settings = this.plugin.settings;
+		const noteFolder = !s.collection || s.collection === settings.import.noteFolder ? s.collection : paperFolderOf(this.app, s.collection, settings);
 		const writer = new PaperWriter(this.app, this.plugin.settings);
 		s.results = s.candidates
-			.filter((c) => c.existing)
+			.filter((c) => c.existing && (c.selected || s.onFinished))
 			.map((c) => ({ input: c.input, anchor: c.anchor, file: c.existing as TFile, created: false }));
 
 		s.itemCandidates = selected;
@@ -516,7 +489,7 @@ export class ImportModal extends Modal {
 				const arxivId = c.useArxiv && !c.localPdf ? c.meta.arxivId : "";
 				const result = await writer.write(
 					arxivId ? { ...c.meta, pdfUrl: `https://arxiv.org/pdf/${arxivId}` } : c.meta,
-					arxivId ? { ...s.options, downloadPdf: true } : s.options,
+					{ noteFolder, pdfFolder: settings.import.pdfFolder, downloadPdf: !!arxivId || settings.import.downloadPdf },
 					(message) => running.progress(i, message),
 					c.localPdf,
 					arxivId ? `arXiv ${arxivId}` : undefined,
@@ -580,7 +553,7 @@ export class ImportModal extends Modal {
 			});
 		};
 		s.itemFiles.forEach((file, i) => add(file, s.itemCandidates[i], true, s.itemPdfPages[i]));
-		for (const c of s.candidates) if (c.existing) add(c.existing, c, false);
+		for (const c of s.candidates) if (c.existing && c.selected) add(c.existing, c, false);
 		return out;
 	}
 
@@ -742,7 +715,7 @@ export class ImportModal extends Modal {
 		const buttons = new Setting(this.contentEl.createDiv("pm-import-buttons"));
 		buttons.addButton((b) =>
 			b.setButtonText("Back").onClick(() => {
-				s.step = 3;
+				s.step = s.job ? 3 : 2;
 				this.render();
 			}),
 		);
@@ -751,7 +724,7 @@ export class ImportModal extends Modal {
 				.setButtonText("Done")
 				.setCta()
 				.onClick(() => {
-					this.plugin.jobs.dismiss();
+					if (s.job) this.plugin.jobs.dismiss();
 					this.close();
 				}),
 		);

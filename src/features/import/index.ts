@@ -1,6 +1,6 @@
 /** Feature 3: paper import. Opens the import dialog, or reopens the one whose job is still running. */
 import { Notice } from "obsidian";
-import { listCollections, paperFolderOf } from "../../core/collections";
+import { listCollections } from "../../core/collections";
 import type { ImportMode } from "../../core/settings";
 import type PaperManagerPlugin from "../../main";
 import { ImportModal, ImportSession } from "./import-modal";
@@ -27,8 +27,7 @@ export function openImport(plugin: PaperManagerPlugin, context: ImportContext = 
 		return;
 	}
 	const collection = context.folder || listCollections(plugin.app, plugin.settings)[0] || "";
-	const folder = collection ? paperFolderOf(plugin.app, collection, plugin.settings) : "";
-	const session = new ImportSession(plugin, { ...context, folder });
+	const session = new ImportSession(plugin, { ...context, folder: collection });
 	if (context.title) session.title = context.title;
 	session.onFinished = context.onFinished;
 	new ImportModal(plugin, session).open();

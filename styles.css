@@ -533,6 +533,26 @@ input.pm-search-input {
 	color: var(--text-accent);
 	font-weight: var(--font-semibold);
 }
+.pm-import-tools {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-bottom: 10px;
+}
+.pm-import-modal .pm-collections {
+	justify-content: flex-end;
+}
+.pm-import-modal .pm-import-buttons > button {
+	margin-inline-start: auto;
+}
+.pm-import-modal .pm-import-buttons button:disabled {
+	background: var(--background-modifier-form-field);
+	color: var(--text-faint);
+	box-shadow: none;
+	cursor: default;
+}
 textarea.pm-import-text {
 	width: 100%;
 	resize: vertical;
