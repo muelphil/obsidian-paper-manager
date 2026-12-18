@@ -52,5 +52,4 @@ The labels hide when the table is narrow; tooltips name every button.
 
 ## Adding a PDF later
 
-Drop a PDF file on a paper's row, from your computer or from Obsidian's file explorer. It is stored in the
-PDF folder (Settings → Import & BibTeX) under the note's name and linked in the `pdf` property.
+Drop a PDF file on a paper's row, from your computer or from Obsidian's file explorer. The plugin stores it under the note's name in the [configured location](pdfs.md#where-pdfs-are-stored) and links it in the `pdf` property.

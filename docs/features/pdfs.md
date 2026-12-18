@@ -2,8 +2,17 @@
 
 ## Where PDFs are stored
 
-PDFs go to the PDF folder set under Settings → Import & BibTeX, named after the note, and are linked in the
-paper's `pdf` property.
+Under **Settings → Import & BibTeX**, **Download PDFs** controls automatic downloads during import.
+You can still attach PDFs manually when downloads are off.
+
+Choose **PDF storage → Change…** to use one shared folder (the default) or store each PDF beside
+its paper note. In the second mode, moving papers between collections with the plugin also moves
+their PDFs. The paper's `pdf` property links to the file.
+
+Review the move count before applying a change. The plugin moves existing PDFs linked through paper
+properties and adds a numeric suffix if a filename is already taken. If multiple notes share a PDF
+and their destinations differ, the file stays in place. Obsidian may prompt you to update other
+links depending on your vault settings.
 
 ## Adding a PDF to a paper
 

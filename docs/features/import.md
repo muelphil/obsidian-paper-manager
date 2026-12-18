@@ -11,16 +11,22 @@ Paste text and choose what it contains:
 - **Reference-list entries**, e.g. a bibliography copied from a paper,
 - **BibTeX**, pasted or loaded from a `.bib` file.
 
-Choose the collection for the new notes and whether to download PDFs.
+Choose a collection using the same controls as the paper table. Up to five collections appear as
+buttons. With more, use the dropdown. **+** adds a collection. New papers follow the collection's
+[paper subfolder setting](collections.md#paper-subfolders).
+
+Set automatic downloads and [PDF storage](pdfs.md#where-pdfs-are-stored) under **Settings → Import & BibTeX**.
 
 ## 2. Check
 
-The lookup lists every input with its progress. Then you see what was found:
+Review the matches before importing.
 
-- **new**, **already in your vault**, **uncertain** (a possible match to confirm) or **not found**.
-- Select the papers to import. The header checkbox selects all papers that can be imported.
+- New papers start selected. Review uncertain matches before selecting them.
+- **Select all** includes new and uncertain matches and existing papers missing a PDF. Failed lookups
+  and papers that already have a PDF have disabled checkboxes.
+- If you select only existing papers with missing PDFs, **Add missing PDFs** goes directly to step 4.
+  Importing mentions from a note also links existing papers, independently of the PDF selection.
 - The chevron at the end of a row shows the paper's abstract below it; **Show all abstracts** opens them all.
-- Papers already in your vault are shown checked and locked: they are not imported again.
 
 ## 3. Import
 
@@ -35,9 +41,8 @@ New notes are named after the paper's title and created from your [note template
 
 ## 4. PDFs (optional)
 
-This step lists every paper of the import without a PDF, new ones and those already in your vault. Some
-publishers only give PDFs to subscribing institutions or block automatic downloads; those papers show
-*PDF gated*.
+This step lists the selected papers that still need PDFs. Use **Open paper** to visit the source,
+then drop the file on the row or click to choose a file.
 
 - **Drop field**: drop any number of downloaded PDFs, as often as you like. Each file is matched to its paper
   by DOI, by the title on its first page or by its file name. Files that match nothing can be assigned by

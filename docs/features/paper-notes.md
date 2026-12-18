@@ -27,7 +27,7 @@ Below the properties (Settings → General → *Show the action bar in paper not
 
 ## Adding a PDF
 
-Drop a PDF file into an open paper note: it is stored in the PDF folder and linked in the `pdf` property.
+Drop a PDF into an open paper note to store it in the [configured location](pdfs.md#where-pdfs-are-stored) and link it in the `pdf` property.
 
 ## Deleting a paper
 

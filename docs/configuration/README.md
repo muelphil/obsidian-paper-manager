@@ -6,7 +6,7 @@
 |---|---|
 | **General** | Paper tag, how papers open, hidden tags, tag colors, date format, action bar, paper header, collapsed properties, property mapping |
 | **Table & collections** | Paper subfolders, ignored folders, sidebar panels, statuses, saved views |
-| **Import & BibTeX** | Folder for new notes, PDF folder and downloads, [institutional access](institutional-access.md), [note template](templates.md), file name, [API keys for lookups](lookup-services.md), citekey pattern, BibTeX files per collection |
+| **Import & BibTeX** | Folder for new notes, PDF storage and downloads, [institutional access](institutional-access.md), [note template](templates.md), file name, [API keys for lookups](lookup-services.md), citekey pattern, BibTeX files per collection |
 | **AI models** | [LLM endpoints, models, reasoning, requests at once](ai-models.md), summarizer instructions, [semantic search](../features/semantic-search.md) |
 | **Notes, links & export** | [Checklists](../features/checklists.md), [paper search and citation triggers](../features/links-and-citations.md), [export templates](templates.md#export-templates) |
 | **PDF & MCP** | [Citation popover](../features/pdfs.md), [MCP server](../features/mcp.md) |
