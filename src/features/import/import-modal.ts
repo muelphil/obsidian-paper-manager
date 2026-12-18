@@ -18,7 +18,7 @@ import { LibraryIndex, resolveBibtex, resolveCitations, resolveReferences, resol
 import type { ImportMode } from "../../core/settings";
 import { applyApiKeys } from "./sources/keys";
 import type { Candidate, CandidateState, ImportResult } from "./types";
-import { PaperWriter } from "./writer";
+import { PaperWriter, type WriteResult } from "./writer";
 import { getBinary } from "../../core/http";
 import { multiPdfDropZone, type DropTarget, type MultiDropZone } from "./pdf-drop";
 
@@ -33,6 +33,7 @@ export interface PdfPaper {
 	page: string;
 	/** True for papers created in this import. */
 	imported: boolean;
+	downloadAttempted: boolean;
 }
 
 export class ImportSession {
@@ -51,12 +52,8 @@ export class ImportSession {
 	candidates: Candidate[] = [];
 	job: Job | null = null;
 	results: ImportResult[] = [];
-	/** Note of each job item (created or already existing), by item index. */
-	itemFiles: (TFile | null)[] = [];
-	/** Page where the user can get the PDF themselves, for imported papers without one. */
-	itemPdfPages: (string | undefined)[] = [];
-	/** The metadata cache can lag a successful download. */
-	savedPdfs = new Set<TFile>();
+	/** Note and PDF written for each job item, indexed like itemCandidates. */
+	itemResults: WriteResult[] = [];
 	/** Candidate of each job item, by item index. */
 	itemCandidates: Candidate[] = [];
 
@@ -110,7 +107,7 @@ export class ImportModal extends Modal {
 	}
 
 	onClose(): void {
-		this.detachJob();
+		this.detachListeners();
 		this.contentEl.empty();
 		const job = this.session.job;
 		if (job && !job.finished) {
@@ -118,13 +115,13 @@ export class ImportModal extends Modal {
 		}
 	}
 
-	private detachJob(): void {
+	private detachListeners(): void {
 		this.unsubscribe?.();
 		this.unsubscribe = null;
 	}
 
 	private render(): void {
-		this.detachJob();
+		this.detachListeners();
 		this.contentEl.empty();
 		if (this.session.step === 1) this.renderInput();
 		else if (this.session.step === 2) this.renderPreview();
@@ -344,7 +341,8 @@ export class ImportModal extends Modal {
 			}
 			if (c.meta && c.message && c.message !== "already in the vault") paper.createDiv({ cls: "pm-import-sub pm-import-message", text: c.message });
 			tr.createEl("td", { cls: "pm-import-source", text: c.meta?.provider ?? "" });
-			const badge = tr.createEl("td").createSpan({ cls: `pm-import-badge is-${c.state}`, text: c.existing ? (complete ? "In vault · PDF attached" : "In vault · PDF missing") : STATE_LABEL[c.state] });
+			const status = tr.createEl("td", { cls: "pm-import-status" });
+			const badge = status.createSpan({ cls: `pm-import-badge is-${c.state}`, text: c.existing ? (complete ? "In vault · PDF attached" : "In vault · PDF missing") : STATE_LABEL[c.state] });
 			if (c.existing) {
 				const existing = c.existing;
 				badge.addClass("is-clickable");
@@ -404,7 +402,7 @@ export class ImportModal extends Modal {
 		const proxy = hasLibraryProxy(settings);
 		zone.extra.createEl("p", {
 			cls: "pm-gated-status",
-			text: missing.length ? `${missing.length} of ${s.pdfPapers.length} papers still without a PDF.` : "Every paper has a PDF now.",
+			text: missing.length ? `Missing PDFs: ${missing.length} of ${s.pdfPapers.length}` : "Every paper has a PDF now.",
 		});
 		if (missing.length === 0) return;
 		const button = (text: string, tooltip: string, onClick: () => void) => {
@@ -428,7 +426,7 @@ export class ImportModal extends Modal {
 		const arxiv = missing.filter((p) => p.arxivId);
 		if (arxiv.length) {
 			button(`Use ${arxiv.length} arXiv preprint${arxiv.length === 1 ? "" : "s"}`, "Downloads the preprints; a preprint can differ from the published paper", () => {
-				void Promise.all(arxiv.map((p) => this.useArxiv(p))).then(() => window.setTimeout(() => this.render(), 600));
+				void Promise.all(arxiv.map((p) => this.useArxiv(p)));
 			});
 		}
 		if (!proxy) {
@@ -441,8 +439,7 @@ export class ImportModal extends Modal {
 	}
 
 	private existingPdf(file: TFile): TFile | null {
-		const pdf = resolvePdf(this.app, readPaper(this.app, file, this.plugin.settings));
-		return pdf?.extension.toLowerCase() === "pdf" ? pdf : null;
+		return resolvePdf(this.app, readPaper(this.app, file, this.plugin.settings));
 	}
 
 	/** Downloads the paper's arXiv preprint and attaches it to its note. */
@@ -498,9 +495,7 @@ export class ImportModal extends Modal {
 					arxivId ? `arXiv ${arxivId}` : undefined,
 				);
 				s.results.push({ input: c.input, anchor: c.anchor, file: result.file, created: result.created });
-				s.itemFiles[i] = result.file;
-				if (result.pdfSaved) s.savedPdfs.add(result.file);
-				s.itemPdfPages[i] = result.created ? result.pdfPage : undefined;
+				s.itemResults[i] = result;
 				return { state: result.created ? "done" : "skipped", message: result.message };
 			},
 		);
@@ -536,9 +531,10 @@ export class ImportModal extends Modal {
 	private withoutPdf(): PdfPaper[] {
 		const s = this.session;
 		const out: PdfPaper[] = [];
-		const seen = new Set<string>();
-		const add = (file: TFile | null | undefined, c: Candidate | undefined, imported: boolean, page = "") => {
-			if (!file || seen.has(file.path) || s.savedPdfs.has(file) || this.existingPdf(file)) return;
+		// Exclude every reference to a successfully saved paper, even before its note is indexed.
+		const seen = new Set(s.itemResults.filter((r) => r.pdf && this.app.vault.getFileByPath(r.pdf.path)).map((r) => r.file.path));
+		const add = (file: TFile, c: Candidate, result?: WriteResult) => {
+			if (seen.has(file.path) || this.existingPdf(file)) return;
 			seen.add(file.path);
 			const paper = readPaper(this.app, file, this.plugin.settings);
 			const fm = this.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
@@ -552,12 +548,13 @@ export class ImportModal extends Modal {
 				byline: [authors.slice(0, 3).join(", ") + (authors.length > 3 ? " et al." : ""), year, meta?.venue].filter(Boolean).join(" · "),
 				doi,
 				arxivId: meta?.arxivId || String(fm.arxiv ?? fm.arxivId ?? ""),
-				imported,
-				page: page || meta?.url || paper.url || (doi ? `https://doi.org/${doi}` : ""),
+				imported: !!result?.created,
+				downloadAttempted: !!result?.downloadAttempted,
+				page: result?.pdfPage || meta?.url || paper.url || (doi ? `https://doi.org/${doi}` : ""),
 			});
 		};
-		s.itemFiles.forEach((file, i) => add(file, s.itemCandidates[i], true, s.itemPdfPages[i]));
-		for (const c of s.candidates) if (c.existing && c.selected) add(c.existing, c, false);
+		s.itemResults.forEach((result, i) => add(result.file, s.itemCandidates[i], result));
+		for (const c of s.candidates) if (c.existing && c.selected) add(c.existing, c);
 		return out;
 	}
 
@@ -572,8 +569,9 @@ export class ImportModal extends Modal {
 		const list = this.contentEl.createDiv("pm-import-progress");
 		const buttons = this.contentEl.createDiv("pm-import-buttons");
 
+		let missing: PdfPaper[] = [];
 		const draw = () => {
-			const missing = job.finished ? this.withoutPdf() : [];
+			missing = job.finished ? this.withoutPdf() : [];
 			summary.setText(
 				job.finished
 					? `Finished: ${job.items.filter((i) => i.state === "done").length} imported` +
@@ -589,7 +587,7 @@ export class ImportModal extends Modal {
 				const row = list.createDiv(`pm-import-item is-${item.state}`);
 				setIcon(row.createSpan("pm-import-item-icon"), ITEM_ICON[item.state]);
 				const text = row.createDiv("pm-import-item-text");
-				const file = s.itemFiles[index];
+				const file = s.itemResults[index]?.file;
 				const title = text.createDiv({ cls: "pm-import-title", text: item.label });
 				if (file) {
 					title.addClass("is-clickable");
@@ -627,7 +625,8 @@ export class ImportModal extends Modal {
 						.setButtonText(`Add ${missing.length} missing PDF${missing.length === 1 ? "" : "s"}`)
 						.setCta()
 						.onClick(() => {
-							s.pdfPapers = missing;
+							s.pdfPapers = this.withoutPdf();
+							if (!s.pdfPapers.length) return draw();
 							s.step = 4;
 							this.render();
 						}),
@@ -636,7 +635,13 @@ export class ImportModal extends Modal {
 		};
 		draw();
 		const ref = job.on("update", draw);
-		this.unsubscribe = () => job.offref(ref);
+		const changed = this.app.metadataCache.on("changed", (file) => {
+			if (missing.some((p) => p.file.path === file.path) && this.existingPdf(file)) draw();
+		});
+		this.unsubscribe = () => {
+			job.offref(ref);
+			this.app.metadataCache.offref(changed);
+		};
 	}
 
 	// ---- Step 4 (optional) -------------------------------------------------
@@ -645,23 +650,28 @@ export class ImportModal extends Modal {
 		const s = this.session;
 		this.setTitle(this.session.title);
 		this.steps(4);
-		this.contentEl.createDiv({
-			cls: "pm-import-hint",
-			text: "Drop PDFs here or add them later from the paper table.",
-		});
 		const host = this.contentEl.createDiv("pm-gated-bar");
+		const table = this.contentEl.createDiv("pm-import-table-wrap").createEl("table", { cls: "pm-import-table" });
+		const hint = this.contentEl.createDiv("pm-import-hint");
 		const cells: (() => void)[] = [];
 		const redraw = () => {
 			for (const d of cells) d();
-			this.drawPdfActions(zone, s.pdfPapers.filter((p) => !this.existingPdf(p.file)));
+			const missing = s.pdfPapers.filter((p) => !this.existingPdf(p.file));
+			this.drawPdfActions(zone, missing);
+			hint.toggle(missing.length > 0);
+			const failed = missing.filter((p) => p.downloadAttempted).length;
+			let reason = missing.length === 1 ? "This paper has no PDF attached." : "These papers have no PDFs attached.";
+			if (failed) reason = `${failed} PDF${failed === 1 ? "" : "s"} couldn’t be downloaded automatically.`;
+			else if (missing.some((p) => p.imported) && !this.plugin.settings.import.downloadPdf) reason = "Automatic PDF downloads are off.";
+			hint.setText(reason + " Add files here or choose Done and attach them later from the paper table.");
 		};
-		// The note's pdf property reaches the metadata cache a moment after it is written.
-		const zone = multiPdfDropZone(host, () => this.resultTargets(), () => {
-			redraw();
-			window.setTimeout(redraw, 600);
+		const zone = multiPdfDropZone(host, () => this.resultTargets(), redraw);
+		// Attachments become visible when Obsidian indexes the updated note.
+		const changed = this.app.metadataCache.on("changed", (file) => {
+			if (s.pdfPapers.some((p) => p.file.path === file.path)) redraw();
 		});
+		this.unsubscribe = () => this.app.metadataCache.offref(changed);
 
-		const table = this.contentEl.createDiv("pm-import-table-wrap").createEl("table", { cls: "pm-import-table" });
 		const head = table.createEl("thead").createEl("tr");
 		for (const label of ["Paper", "PDF"]) head.createEl("th", { text: label });
 		const body = table.createEl("tbody");
@@ -687,13 +697,13 @@ export class ImportModal extends Modal {
 					use.setAttr("aria-label", `Preprint arXiv:${p.arxivId}; it may differ from the published version`);
 					use.addEventListener("click", (evt) => {
 						evt.stopPropagation();
-						void this.useArxiv(p).then(() => window.setTimeout(redraw, 600));
+						void this.useArxiv(p);
 					});
 				}
 			};
 			cells.push(draw);
 			const attach = async (dropped: File | undefined) => {
-				if (dropped && (await attachPdf(this.app, this.plugin.settings, file, dropped))) window.setTimeout(redraw, 600);
+				if (dropped) await attachPdf(this.app, this.plugin.settings, file, dropped);
 			};
 			td.addEventListener("click", (evt) => {
 				if ((evt.target as HTMLElement).closest("a")) return;

@@ -1748,7 +1748,7 @@ body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-icon > p > input
 .pm-import-abstract {
 	padding: 8px 12px;
 	border-left: 2px solid var(--interactive-accent);
-	border-radius: var(--radius-s);
+	border-radius: 0 var(--radius-s) var(--radius-s) 0;
 	background: var(--background-secondary);
 	color: var(--text-normal);
 	font-size: var(--font-ui-small);
@@ -1845,6 +1845,8 @@ body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-icon > p > input
 .pm-import-table .pm-import-check-col input {
 	margin: 0;
 }
+.pm-import-table td.pm-import-source,
+.pm-import-table td.pm-import-status,
 .pm-import-table td.pm-import-expand-col {
 	vertical-align: middle;
 }

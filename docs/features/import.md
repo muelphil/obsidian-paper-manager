@@ -41,8 +41,9 @@ New notes are named after the paper's title and created from your [note template
 
 ## 4. PDFs (optional)
 
-This step lists the selected papers that still need PDFs. Use **Open paper** to visit the source,
-then drop the file on the row or click to choose a file.
+This step appears only for selected papers that still need PDFs. Automatic downloads can fail if a
+publisher requires a login or has no open copy. Use **Open paper** to visit the source, then drop
+the file on the row or click to choose a file.
 
 - **Drop field**: drop any number of downloaded PDFs, as often as you like. Each file is matched to its paper
   by DOI, by the title on its first page or by its file name. Files that match nothing can be assigned by

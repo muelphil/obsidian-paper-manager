@@ -100,7 +100,9 @@ export interface WriteResult {
 	message: string;
 	/** Set when no PDF was saved but the paper has a page where the user can get it. */
 	pdfPage?: string;
-	pdfSaved?: boolean;
+	/** The actual file is available before Obsidian indexes the new note's link. */
+	pdf?: TFile;
+	downloadAttempted?: boolean;
 }
 
 export class PaperWriter {
@@ -157,10 +159,11 @@ export class PaperWriter {
 		const folder = pdfFolderFor(this.settings.import, options.noteFolder);
 		const isPdf = (data: ArrayBuffer) =>
 			new TextDecoder().decode(new Uint8Array(data.slice(0, 5))).startsWith("%PDF");
+		let pdf: TFile | undefined;
 		const savePdf = async (data: ArrayBuffer) => {
 			await ensureFolder(this.app, folder);
 			const pdfPath = freePdfPath(this.app, folder, name);
-			await this.app.vault.createBinary(pdfPath, data);
+			pdf = await this.app.vault.createBinary(pdfPath, data);
 			vars.pdfLink = `[[${pdfPath}]]`;
 		};
 		try {
@@ -197,6 +200,6 @@ export class PaperWriter {
 			});
 		}
 		const pdfPage = !vars.pdfLink ? meta.url || (meta.doi ? `https://doi.org/${meta.doi}` : "") || meta.pdfUrl : "";
-		return { file, created: true, message: notes.join("; "), pdfSaved: !!vars.pdfLink, pdfPage: pdfPage || undefined };
+		return { file, created: true, message: notes.join("; "), pdf, downloadAttempted: !localPdf && options.downloadPdf, pdfPage: pdfPage || undefined };
 	}
 }

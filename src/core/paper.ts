@@ -142,5 +142,7 @@ export function visibleTags(paper: Paper, settings: PaperManagerSettings): strin
 
 export function resolvePdf(app: App, paper: Paper): TFile | null {
 	if (!paper.pdfLink) return null;
-	return app.metadataCache.getFirstLinkpathDest(paper.pdfLink, paper.file.path);
+	const file = app.metadataCache.getFirstLinkpathDest(paper.pdfLink, paper.file.path)
+		?? app.vault.getFileByPath(paper.pdfLink);
+	return file?.extension.toLowerCase() === "pdf" ? file : null;
 }
