@@ -9,6 +9,7 @@
 import { editFrontmatter } from "../../core/frontmatter";
 import { App, TFile, normalizePath } from "obsidian";
 import { Liquid } from "liquidjs";
+import { freePdfPath, pdfFolderFor } from "../../core/pdf-storage";
 import { getBinary, getText } from "../../core/http";
 import type { PaperManagerSettings } from "../../core/settings";
 import { citekeyFromPattern, toBibtex } from "../bibtex/bibtex";
@@ -99,6 +100,7 @@ export interface WriteResult {
 	message: string;
 	/** Set when no PDF was saved but the paper has a page where the user can get it. */
 	pdfPage?: string;
+	pdfSaved?: boolean;
 }
 
 export class PaperWriter {
@@ -152,14 +154,13 @@ export class PaperWriter {
 		}
 
 		const notes: string[] = [];
-		const pdfPath = normalizePath(`${options.pdfFolder}/${name}.pdf`);
+		const folder = pdfFolderFor(this.settings.import, options.noteFolder);
 		const isPdf = (data: ArrayBuffer) =>
 			new TextDecoder().decode(new Uint8Array(data.slice(0, 5))).startsWith("%PDF");
 		const savePdf = async (data: ArrayBuffer) => {
-			if (!this.app.vault.getAbstractFileByPath(pdfPath)) {
-				await ensureFolder(this.app, options.pdfFolder);
-				await this.app.vault.createBinary(pdfPath, data);
-			}
+			await ensureFolder(this.app, folder);
+			const pdfPath = freePdfPath(this.app, folder, name);
+			await this.app.vault.createBinary(pdfPath, data);
 			vars.pdfLink = `[[${pdfPath}]]`;
 		};
 		try {
@@ -170,8 +171,6 @@ export class PaperWriter {
 			} else if (options.downloadPdf) {
 				if (!meta.pdfUrl) {
 					notes.push("no openly accessible PDF for automatic download (paywall, login or bot check)");
-				} else if (this.app.vault.getAbstractFileByPath(pdfPath)) {
-					vars.pdfLink = `[[${pdfPath}]]`;
 				} else {
 					progress("downloading PDF…");
 					const data = await getBinary(meta.pdfUrl);
@@ -198,6 +197,6 @@ export class PaperWriter {
 			});
 		}
 		const pdfPage = !vars.pdfLink ? meta.url || (meta.doi ? `https://doi.org/${meta.doi}` : "") || meta.pdfUrl : "";
-		return { file, created: true, message: notes.join("; "), pdfPage: pdfPage || undefined };
+		return { file, created: true, message: notes.join("; "), pdfSaved: !!vars.pdfLink, pdfPage: pdfPage || undefined };
 	}
 }

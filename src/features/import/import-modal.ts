@@ -31,7 +31,7 @@ export interface PdfPaper {
 	arxivId: string;
 	/** Page where the user can get the PDF. */
 	page: string;
-	/** Imported now (its PDF is gated), rather than already in the vault. */
+	/** True for papers created in this import. */
 	imported: boolean;
 }
 
@@ -55,6 +55,8 @@ export class ImportSession {
 	itemFiles: (TFile | null)[] = [];
 	/** Page where the user can get the PDF themselves, for imported papers without one. */
 	itemPdfPages: (string | undefined)[] = [];
+	/** The metadata cache can lag a successful download. */
+	savedPdfs = new Set<TFile>();
 	/** Candidate of each job item, by item index. */
 	itemCandidates: Candidate[] = [];
 
@@ -171,7 +173,7 @@ export class ImportModal extends Modal {
 		};
 		area.addEventListener("input", syncInput);
 		load.addEventListener("click", () => {
-			const input = createEl("input", { type: "file", attr: { accept: ".bib,.txt,.md" } });
+			const input = createEl("input", { type: "file", attr: { accept: ".bib,.txt,.md,.ris" } });
 			input.addEventListener("change", () => void (async () => {
 				const file = input.files?.[0];
 				if (!file) return;
@@ -439,7 +441,8 @@ export class ImportModal extends Modal {
 	}
 
 	private existingPdf(file: TFile): TFile | null {
-		return resolvePdf(this.app, readPaper(this.app, file, this.plugin.settings));
+		const pdf = resolvePdf(this.app, readPaper(this.app, file, this.plugin.settings));
+		return pdf?.extension.toLowerCase() === "pdf" ? pdf : null;
 	}
 
 	/** Downloads the paper's arXiv preprint and attaches it to its note. */
@@ -489,13 +492,14 @@ export class ImportModal extends Modal {
 				const arxivId = c.useArxiv && !c.localPdf ? c.meta.arxivId : "";
 				const result = await writer.write(
 					arxivId ? { ...c.meta, pdfUrl: `https://arxiv.org/pdf/${arxivId}` } : c.meta,
-					{ noteFolder, pdfFolder: settings.import.pdfFolder, downloadPdf: !!arxivId || settings.import.downloadPdf },
+					{ noteFolder, downloadPdf: !!arxivId || settings.import.downloadPdf },
 					(message) => running.progress(i, message),
 					c.localPdf,
 					arxivId ? `arXiv ${arxivId}` : undefined,
 				);
 				s.results.push({ input: c.input, anchor: c.anchor, file: result.file, created: result.created });
 				s.itemFiles[i] = result.file;
+				if (result.pdfSaved) s.savedPdfs.add(result.file);
 				s.itemPdfPages[i] = result.created ? result.pdfPage : undefined;
 				return { state: result.created ? "done" : "skipped", message: result.message };
 			},
@@ -534,7 +538,7 @@ export class ImportModal extends Modal {
 		const out: PdfPaper[] = [];
 		const seen = new Set<string>();
 		const add = (file: TFile | null | undefined, c: Candidate | undefined, imported: boolean, page = "") => {
-			if (!file || seen.has(file.path) || this.existingPdf(file)) return;
+			if (!file || seen.has(file.path) || s.savedPdfs.has(file) || this.existingPdf(file)) return;
 			seen.add(file.path);
 			const paper = readPaper(this.app, file, this.plugin.settings);
 			const fm = this.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
@@ -643,7 +647,7 @@ export class ImportModal extends Modal {
 		this.steps(4);
 		this.contentEl.createDiv({
 			cls: "pm-import-hint",
-			text: "Optional: these papers have no PDF. You can also add one later by dropping it on the paper in the paper table or into its note.",
+			text: "Drop PDFs here or add them later from the paper table.",
 		});
 		const host = this.contentEl.createDiv("pm-gated-bar");
 		const cells: (() => void)[] = [];
@@ -677,7 +681,7 @@ export class ImportModal extends Modal {
 					setIcon(td.createSpan({ cls: "pm-pdf-ok", attr: { "aria-label": pdf.path } }), "check");
 					return;
 				}
-				missingPdf(td, page, "and drop here", viaLibrary(this.plugin.settings, page), p.imported);
+				missingPdf(td, page, viaLibrary(this.plugin.settings, page));
 				if (p.arxivId) {
 					const use = td.createEl("a", { cls: "pm-inline-action pm-cell-action", text: "or use the arXiv preprint" });
 					use.setAttr("aria-label", `Preprint arXiv:${p.arxivId}; it may differ from the published version`);
@@ -773,28 +777,19 @@ function abstractOf(c: Candidate): string {
 	return raw.replace(/<[^>]+>/g, " ").replace(/^\s*abstract\s*/i, "").replace(/\s+/g, " ").trim();
 }
 
-/**
- * "PDF gated" cell: a warning line, then a dashed drop zone reading
- * "[Download manually](page) and <action>". Returns the zone so callers can wire drop/click.
- */
-function missingPdf(el: HTMLElement, page: string, action: string, libraryPage = "", gated = true): HTMLElement {
+function missingPdf(el: HTMLElement, page: string, libraryPage = ""): void {
 	const box = el.createDiv("pm-pdf-missing");
-	const head = box.createDiv({ cls: "pm-pdf-missing-head" });
-	if (gated) head.setAttr("aria-label", "The publisher gives the PDF only to subscribing institutions, or blocks automatic downloads");
-	setIcon(head.createSpan("pm-pdf-missing-icon"), gated ? "lock" : "file-x");
-	head.createSpan({ text: gated ? "PDF gated" : "No PDF" });
 	const zone = box.createDiv("pm-pdf-dropzone");
 	setIcon(zone.createSpan("pm-pdf-dropzone-icon"), "upload");
 	const text = zone.createSpan();
 	if (page) {
 		// With institutional access set up, the page opens through the institution's proxy.
 		const target = libraryPage || page;
-		const link = text.createEl("a", { text: "Download PDF", href: target, attr: { target: "_blank", rel: "noopener" } });
+		const link = text.createEl("a", { text: "Open paper", href: target, attr: { target: "_blank", rel: "noopener" } });
 		link.setAttr("aria-label", libraryPage ? `Opens with institutional access: ${page}` : page);
 		link.addEventListener("click", (evt) => evt.stopPropagation());
-		text.appendText(` ${action}`);
+		text.appendText(" · Drop or choose PDF");
 	} else {
-		text.appendText(action.replace(/^and /, "").replace(/^./, (ch) => ch.toUpperCase()));
+		text.appendText("Drop or choose PDF");
 	}
-	return zone;
 }

@@ -1251,20 +1251,6 @@ body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-icon > p > input
 	font-size: var(--font-ui-smaller);
 	line-height: 1.35;
 }
-.pm-pdf-missing-head {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	color: var(--text-muted);
-}
-.pm-pdf-missing-icon {
-	display: inline-flex;
-	color: var(--color-orange);
-}
-.pm-pdf-missing-icon .svg-icon {
-	width: 13px;
-	height: 13px;
-}
 .pm-pdf-dropzone {
 	box-sizing: border-box;
 	max-width: 100%;

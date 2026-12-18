@@ -299,7 +299,7 @@ export function buildTools(plugin: PaperManagerPlugin): Tool[] {
 						try {
 							const r = await writer.write(
 								c.meta,
-								{ noteFolder: folder, pdfFolder: settings().import.pdfFolder, downloadPdf: settings().import.downloadPdf },
+								{ noteFolder: folder, downloadPdf: settings().import.downloadPdf },
 								() => undefined,
 							);
 							results.push({ input: c.input, status: r.created ? "imported" : "exists", path: r.file.path, note: r.message });

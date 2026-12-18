@@ -54,6 +54,7 @@ export interface ImportSettings {
 	/** Folder for new paper notes; empty = ask (defaults to the collection shown in the table). */
 	noteFolder: string;
 	pdfFolder: string;
+	pdfBesideNote: boolean;
 	downloadPdf: boolean;
 	/**
 	 * "ids": links and identifiers in the text; "titles": one title per line; "references": one
@@ -259,6 +260,7 @@ export const DEFAULT_SETTINGS: PaperManagerSettings = {
 	import: {
 		noteFolder: "",
 		pdfFolder: "_PaperPDFs",
+		pdfBesideNote: false,
 		downloadPdf: true,
 		mode: "ids",
 		templatePath: "",

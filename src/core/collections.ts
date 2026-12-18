@@ -16,6 +16,7 @@ import {
 	setIcon,
 } from "obsidian";
 import type PaperManagerPlugin from "../main";
+import { moveAttachment, paperAttachments } from "./pdf-storage";
 import { isPaper } from "./paper";
 import type { PaperManagerSettings } from "./settings";
 import { folderSuggest } from "./suggest";
@@ -80,7 +81,8 @@ export function inCollection(file: TFile, collection: string): boolean {
 
 /** Moves papers into a collection (into its paper subfolder if that setting is used). */
 export async function moveToCollection(app: App, files: TFile[], collection: string, settings: PaperManagerSettings): Promise<void> {
-	let moved = 0;
+	const attachments = settings.import.pdfBesideNote ? paperAttachments(app, settings) : [];
+	const movedFiles = new Set<TFile>();
 	const failed: string[] = [];
 	const folder = paperFolderOf(app, collection, settings);
 	if (folder !== "/" && !app.vault.getAbstractFileByPath(folder)) await app.vault.createFolder(folder).catch(() => undefined);
@@ -94,12 +96,24 @@ export async function moveToCollection(app: App, files: TFile[], collection: str
 		try {
 			// renameFile (not vault.rename) so that links to the note are updated.
 			await app.fileManager.renameFile(file, target);
-			moved++;
+			movedFiles.add(file);
 		} catch (e) {
 			console.error("Paper Manager++: move failed", e);
 			failed.push(file.basename);
 		}
 	}
+	for (const attachment of attachments) {
+		const owners = [...attachment.notes.keys()];
+		if (!owners.some((note) => movedFiles.has(note)) || owners.some((note) => note.parent?.path !== folder)) continue;
+		if (attachment.pdf.parent?.path === folder) continue;
+		try {
+			await moveAttachment(app, settings, attachment, folder === "/" ? "" : folder);
+		} catch (error) {
+			new Notice(`Could not move PDF: ${attachment.pdf.name}`);
+			console.error("Paper Manager++: PDF move failed", error);
+		}
+	}
+	const moved = movedFiles.size;
 	if (moved > 0) {
 		new Notice(`Moved ${moved} paper${moved === 1 ? "" : "s"} to "${collectionName(collection)}".`);
 	}

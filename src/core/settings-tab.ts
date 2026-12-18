@@ -1,6 +1,7 @@
 /** Settings UI. The data model and defaults live in settings.ts. */
 import { App, Notice, PluginSettingTab, SecretComponent, Setting, TFile, TFolder, normalizePath, setIcon } from "obsidian";
 import { createPromptFile } from "../features/summarizer/prompt-file";
+import { PdfStorageModal } from "./pdf-storage";
 import { addPanels } from "../features/panels";
 import type PaperManagerPlugin from "../main";
 import { listModels, modelChoices } from "./llm";
@@ -473,20 +474,17 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 			});
 		new Setting(containerEl)
 			.setName("Download PDFs")
-			.setDesc("Download the PDF when one is openly available, into the folder given here.")
+			.setDesc("Automatically download open-access PDFs when importing papers.")
 			.addToggle((t) =>
 				t.setValue(imp.downloadPdf).onChange(async (v) => {
 					imp.downloadPdf = v;
 					await save();
 				}),
-			)
-			.addText((t) => {
-				folderSuggest(this.app, t.inputEl);
-				t.setPlaceholder("PDF folder").setValue(imp.pdfFolder).onChange(async (v) => {
-					imp.pdfFolder = v.trim();
-					await save();
-				});
-			});
+			);
+		new Setting(containerEl)
+			.setName("PDF storage")
+			.setDesc(imp.pdfBesideNote ? "Beside each paper note" : "Shared folder · " + (imp.pdfFolder || "Vault root"))
+			.addButton((b) => b.setButtonText("Change…").onClick(() => new PdfStorageModal(this.plugin, () => this.display()).open()));
 		new Setting(containerEl)
 			.setName("Institutional access proxy")
 			.setDesc(

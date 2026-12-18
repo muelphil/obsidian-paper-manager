@@ -4,7 +4,7 @@
  * empty (abstract, date, venue, arXiv id, DOI, url). Existing values are never changed.
  */
 import { editFrontmatter } from "../../core/frontmatter";
-import { MarkdownView, Notice, TFile, normalizePath } from "obsidian";
+import { MarkdownView, Notice, TFile } from "obsidian";
 import { attachPdf } from "../../core/attach-pdf";
 import { getBinary } from "../../core/http";
 import { JobModal } from "../../core/job-modal";
@@ -16,7 +16,7 @@ import { LibraryIndex, resolveReferences, resolveTitles } from "../import/resolv
 import { arxivBase } from "../import/similarity";
 import { applyApiKeys } from "../import/sources/keys";
 import { publishedPdfOnly, type PaperMetadata } from "../import/types";
-import { sanitizeFileName } from "../import/writer";
+import { freePdfPath, pdfFolderFor } from "../../core/pdf-storage";
 
 const ARXIV_ID = /^(\d{4}\.\d{4,5}|[a-z-]+(\.[A-Z]{2})?\/\d{7})(v\d+)?$/i;
 
@@ -65,15 +65,12 @@ export function findPdfs(plugin: PaperManagerPlugin, files: TFile[]): void {
 		if (!resolvePdf(app, paper) && meta.pdfUrl) {
 			running.progress(i, "downloading PDF…");
 			try {
-				const name = sanitizeFileName(`${meta.title} (${meta.arxivId || meta.doi || paper.year})`) || file.basename;
-				const folder = settings.import.pdfFolder;
-				const path = normalizePath(`${folder}/${name}.pdf`);
-				if (!app.vault.getAbstractFileByPath(path)) {
-					const data = await getBinary(meta.pdfUrl);
-					if (!new TextDecoder().decode(new Uint8Array(data.slice(0, 5))).startsWith("%PDF")) throw new Error("not a PDF");
-					if (folder && !app.vault.getAbstractFileByPath(folder)) await app.vault.createFolder(folder);
-					await app.vault.createBinary(path, data);
-				}
+				const folder = pdfFolderFor(settings.import, file.parent?.path ?? "");
+				const data = await getBinary(meta.pdfUrl);
+				if (!new TextDecoder().decode(new Uint8Array(data.slice(0, 5))).startsWith("%PDF")) throw new Error("not a PDF");
+				if (folder && !app.vault.getAbstractFileByPath(folder)) await app.vault.createFolder(folder);
+				const path = freePdfPath(app, folder, file.basename);
+				await app.vault.createBinary(path, data);
 				await editFrontmatter(app, file, (fm: Record<string, unknown>) => {
 					fm[writeKey(fm, settings.properties.pdf)] = `[[${path}]]`;
 				});

@@ -89,7 +89,6 @@ export interface LocalPdf {
 
 export interface ImportOptions {
 	noteFolder: string;
-	pdfFolder: string;
 	downloadPdf: boolean;
 }
 
