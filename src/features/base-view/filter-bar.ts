@@ -354,12 +354,15 @@ export class FilterBar {
 		this.statusLabel.setText(filter.statuses.length ? `Status (${filter.statuses.length})` : "Status");
 		if (!isFilterActive({ ...filter, collection: "" })) return;
 		const chip = (text: string, onRemove: () => void, color?: string, icon?: string) => {
-			const c = el.createSpan({ cls: "pm-pill is-selected" });
+			const c = el.createEl("button", {
+				cls: "pm-pill is-selected",
+				attr: { type: "button", "aria-label": `Remove filter: ${text}` },
+			});
 			if (color) c.style.setProperty("--pm-pill-color", color);
 			if (icon) setIcon(c.createSpan("pm-filter-icon"), icon);
 			c.createSpan({ text });
-			const x = c.createSpan({ cls: "pm-pill-x", text: "×" });
-			x.addEventListener("click", onRemove);
+			c.createSpan({ cls: "pm-pill-x", text: "×" });
+			c.addEventListener("click", onRemove);
 		};
 		for (const status of filter.statuses) {
 			const option = this.settings.statuses.find((s) => s.name === status);

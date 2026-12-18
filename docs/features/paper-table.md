@@ -33,6 +33,8 @@ sorting, since they sort as text.
 - **+ Import**: opens the [import dialog](import.md).
 - **Status** filter and **saved views** (an *Inbox* view and your own; Settings → Table & collections →
   *Saved views*).
+- Click anywhere on an active tag or status above the table to remove that filter. **Clear all**
+  removes all filters and keeps the current sort order.
 - **Collections**: one button per collection; drop papers on them to move them. See [Collections](collections.md).
 
 ## Selecting papers

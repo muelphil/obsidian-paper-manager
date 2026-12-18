@@ -229,6 +229,13 @@ input.pm-search-input {
 .pm-active-filters:empty {
 	display: none;
 }
+.pm-active-filters button.pm-pill {
+	height: auto;
+	box-shadow: none;
+}
+.pm-active-filters button.pm-pill:hover {
+	background-color: color-mix(in srgb, var(--pm-pill-color) 42%, transparent);
+}
 .pm-filter-icon {
 	display: inline-flex;
 	color: var(--pm-pill-color);
