@@ -23,11 +23,22 @@ interface RpcRequest {
 export class McpServer {
 	private server: import("http").Server | null = null;
 	private generation = 0;
+	private activeSecret = "";
 
 	constructor(private plugin: PaperManagerPlugin) {}
 
 	get running(): boolean {
-		return this.server !== null;
+		return !!this.server?.listening;
+	}
+
+	get activePort(): number | undefined {
+		const address = this.server?.address();
+		return address && typeof address !== "string" ? address.port : undefined;
+	}
+
+	get pending(): boolean {
+		const { port, tokenSecret } = this.plugin.settings.mcp;
+		return this.running && (port !== this.activePort || tokenSecret !== this.activeSecret);
 	}
 
 	async handle(request: RpcRequest): Promise<unknown> {
@@ -65,18 +76,18 @@ export class McpServer {
 		}
 	}
 
-	start(): void {
+	async start(): Promise<void> {
 		if (!Platform.isDesktop || !Platform.isDesktopApp || this.server) return;
 		const generation = ++this.generation;
-		void import("http").then((http) => {
+		await import("http").then((http) => {
 			// A restart or plugin unload can happen while the module is loading.
-			if (generation === this.generation) this.listen(http);
+			if (generation === this.generation) return this.listen(http);
 		}).catch((e: unknown) => {
 			if (generation === this.generation) new Notice(`Could not start MCP server: ${e instanceof Error ? e.message : String(e)}`);
 		});
 	}
 
-	private listen(http: typeof import("http")): void {
+	private listen(http: typeof import("http")): Promise<void> {
 		const { port, tokenSecret } = this.plugin.settings.mcp;
 		const server = http.createServer((req, res) => {
 			const send = (status: number, body?: unknown) => {
@@ -91,6 +102,7 @@ export class McpServer {
 				return res.end();
 			}
 			const token = tokenSecret ? this.plugin.app.secretStorage.getSecret(tokenSecret) : null;
+			if (tokenSecret && !token) return send(401, { error: "configured token unavailable" });
 			if (token && req.headers.authorization !== `Bearer ${token}`) return send(401, { error: "missing or wrong bearer token" });
 			let body = "";
 			req.on("data", (chunk: Buffer) => {
@@ -117,8 +129,13 @@ export class McpServer {
 			new Notice(`Paper Manager++ MCP server: ${e.message}`);
 			this.server = null;
 		});
-		server.listen(port, "127.0.0.1");
 		this.server = server;
+		this.activeSecret = tokenSecret;
+		return new Promise((resolve) => {
+			server.once("error", () => resolve());
+			server.once("close", () => resolve());
+			server.listen(port, "127.0.0.1", resolve);
+		});
 	}
 
 	stop(): void {
@@ -127,15 +144,15 @@ export class McpServer {
 		this.server = null;
 	}
 
-	restart(): void {
+	async restart(): Promise<void> {
 		this.stop();
-		if (this.plugin.settings.mcp.enabled) this.start();
+		if (this.plugin.settings.mcp.enabled) await this.start();
 	}
 }
 
 export function registerMcp(plugin: PaperManagerPlugin): McpServer {
 	const server = new McpServer(plugin);
-	if (plugin.settings.mcp.enabled) plugin.app.workspace.onLayoutReady(() => server.start());
+	if (plugin.settings.mcp.enabled) plugin.app.workspace.onLayoutReady(() => void server.start());
 	plugin.register(() => server.stop());
 	return server;
 }

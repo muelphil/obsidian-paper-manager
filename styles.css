@@ -2088,3 +2088,22 @@ body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-icon > p > input
 	}
 }
 
+
+.pm-settings-pane .setting-item.pm-setting-match {
+	background-color: var(--text-highlight-bg);
+}
+.pm-status-feedback {
+	color: var(--text-error);
+}
+.pm-import-hint-row button.pm-inline-action,
+.pm-import-table button.pm-import-expand {
+	background: transparent;
+	border: 0;
+	box-shadow: none;
+	height: auto;
+	font: inherit;
+}
+.pm-import-hint-row button.pm-inline-action {
+	padding: 0;
+	color: var(--text-accent);
+}

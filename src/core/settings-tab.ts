@@ -62,7 +62,12 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 						row.empty();
 						this.tabButton(row, id, name);
 						// Obsidian focuses the matching setting after a global search.
-						row.addEventListener("focus", () => this.activate(id));
+						row.addEventListener("focus", () => {
+							this.activate(id);
+							const search = row.ownerDocument.querySelector<HTMLInputElement>(".mod-settings input[type=search]");
+							const query = search?.value.trim().toLowerCase();
+							if (query) window.setTimeout(() => this.highlightSetting(id, query), 0);
+						});
 					},
 				})),
 			},
@@ -99,6 +104,23 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 			button.setAttr("aria-pressed", String(button.dataset.tab === id));
 		});
 		this.containerEl.querySelectorAll<HTMLElement>(".pm-settings-pane").forEach((pane) => pane.toggle(pane.dataset.tab === id));
+	}
+
+	private highlightSetting(id: string, query: string): void {
+		if (id !== this.activeTab) return;
+		const pane = this.containerEl.querySelector<HTMLElement>(`.pm-settings-pane[data-tab="${id}"]`);
+		if (!pane) return;
+		const rows = Array.from(pane.querySelectorAll<HTMLElement>(".setting-item"));
+		const name = (row: HTMLElement) => row.querySelector(".setting-item-name")?.textContent?.toLowerCase() ?? "";
+		const words = query.replace("paper manager++", "").trim().split(/\s+/);
+		const match = rows.find((row) => name(row) === query)
+			?? rows.find((row) => words.every((word) => name(row).includes(word)))
+			?? rows.find((row) => words.every((word) => row.textContent?.toLowerCase().includes(word)));
+		if (!match) return;
+		this.containerEl.querySelectorAll(".pm-setting-match").forEach((el) => el.removeClass("pm-setting-match"));
+		match.addClass("pm-setting-match");
+		match.scrollIntoView({ block: "center" });
+		window.setTimeout(() => match.removeClass("pm-setting-match"), 3500);
 	}
 
 	private refresh(): void {
@@ -352,7 +374,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 			const head = table.createEl("tr");
 			const labels = ["", "Status", "Color", "Checkbox", "Icon", "", ""];
 			for (const h of labels) head.createEl("th", { text: h });
-			const usedChars = () => settings.statuses.map((s) => s.char).filter(Boolean);
+			const feedback = table.parentElement?.createDiv({ cls: "pm-status-feedback", attr: { role: "alert" } });
 			settings.statuses.forEach((status, i) => {
 				const tr = table.createEl("tr");
 				const preview = tr.createEl("td").createSpan({ cls: "pm-status-pill" });
@@ -367,6 +389,20 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 					td.dataset.label = labels[td.cellIndex];
 					el.setAttr("aria-label", labels[td.cellIndex]);
 					el.addEventListener("change", () => void (async () => {
+						const name = el.value.trim();
+						const char = el.value === "␣" || el.value === " " ? " " : name.slice(0, 1);
+						let error = "";
+						if (cls === "pm-status-name") {
+							if (!name) error = "A status needs a name.";
+							else if (settings.statuses.some((s) => s !== status && s.name.trim().toLowerCase() === name.toLowerCase())) error = "That status name is already in use.";
+							el.value = error ? status.name : name;
+						} else if (cls === "pm-status-char") {
+							if (char && settings.statuses.some((s) => s !== status && s.char === char)) error = "That checkbox character is already in use.";
+							const value = error ? status.char : char;
+							el.value = value === " " ? "␣" : value;
+						}
+						feedback?.setText(error);
+						if (error) return;
 						onChange(el.value);
 						paint();
 						await save();
@@ -392,10 +428,6 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 				})());
 				const charEl = input(tr.createEl("td"), status.char === " " ? "␣" : status.char, "", "pm-status-char", (v) => {
 					const c = v === "␣" || v === " " ? " " : v.trim().slice(0, 1);
-					if (c && usedChars().filter((x) => x === c).length > (status.char === c ? 1 : 0)) {
-						new Notice(`"[${c}]" is already used by another status.`);
-						return;
-					}
 					status.char = c;
 				});
 				charEl.maxLength = 1;
@@ -433,7 +465,9 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 		const unused = unconfiguredStatuses(this.app, settings);
 		const statusButtons = new Setting(containerEl).addButton((b) =>
 			b.setButtonText("Add status").onClick(async () => {
-				settings.statuses.push({ name: "new status", color: "", char: "", icon: "" });
+				let name = "new status";
+				for (let n = 2; settings.statuses.some((s) => s.name.toLowerCase() === name); n++) name = `new status ${n}`;
+				settings.statuses.push({ name, color: "", char: "", icon: "" });
 				await save();
 				this.refresh();
 			}),
@@ -443,7 +477,9 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 				.setDesc(`Used by papers in this vault but not listed: ${unused.join(", ")}`)
 				.addButton((b) =>
 					b.setButtonText("Add statuses found in vault").onClick(async () => {
-						for (const name of unused) settings.statuses.push({ name, color: "", char: "", icon: "" });
+						for (const name of unused) {
+							if (name.trim() && !settings.statuses.some((s) => s.name.toLowerCase() === name.trim().toLowerCase())) settings.statuses.push({ name: name.trim(), color: "", char: "", icon: "" });
+						}
 						await save();
 						this.refresh();
 					}),
@@ -1032,64 +1068,73 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 			.setName("MCP server")
 			.setHeading()
 			.setDesc("Lets AI clients that speak MCP (Claude Desktop, Claude Code, Cursor, …) search, read, tag, update and import papers in this vault. Runs on this computer only (127.0.0.1), desktop app only.");
-		new Setting(containerEl)
-			.setName("Enable MCP server")
-			.setDesc(this.plugin.mcp?.running ? `Running at http://127.0.0.1:${mcp.port}/mcp` : "Not running.")
-			.addToggle((t) =>
-				t.setValue(mcp.enabled).onChange(async (v) => {
-					mcp.enabled = v;
-					await save();
-					this.plugin.mcp.restart();
-					window.setTimeout(() => this.refresh(), 300);
-				}),
-			);
-		new Setting(containerEl).setName("Port").addText((t) =>
-			t.setValue(String(mcp.port)).onChange(async (v) => {
-				const port = Number(v);
-				if (Number.isInteger(port) && port > 1024 && port < 65536) {
-					mcp.port = port;
-					await save();
+		const server = this.plugin.mcp;
+		const state = new Setting(containerEl).setName("Enable MCP server");
+		const portRow = new Setting(containerEl).setName("Port");
+		let portInput: HTMLInputElement;
+		const restart = async () => {
+			await server.restart();
+			updateServer();
+		};
+		state.addToggle((t) => t.setValue(mcp.enabled).onChange(async (enabled) => {
+			mcp.enabled = enabled;
+			await save();
+			await restart();
+		}));
+		portRow.addText((t) => {
+			portInput = t.inputEl;
+			t.setValue(String(mcp.port));
+			t.inputEl.addEventListener("change", () => {
+				const port = Number(t.getValue());
+				if (!Number.isInteger(port) || port <= 1024 || port >= 65536) {
+					t.setValue(String(mcp.port));
+					portRow.setDesc("Use a port between 1025 and 65535.");
+					return;
 				}
-			}),
-		)
-			.addButton((b) => b.setButtonText("Restart server").onClick(() => {
-				this.plugin.mcp.restart();
-				window.setTimeout(() => this.refresh(), 300);
-			}));
+				portRow.setDesc("");
+				mcp.port = port;
+				updateServer();
+				void save();
+			});
+		}).addButton((b) => b.setButtonText("Restart server").onClick(() => {
+			portInput.blur();
+			void restart();
+		}));
 		new Setting(containerEl)
 			.setName("Access token")
 			.setDesc("Optional. If set, clients must send it as \"Authorization: Bearer <token>\".")
 			.addComponent((el) =>
 				new SecretComponent(this.app, el).setValue(mcp.tokenSecret).onChange(async (v) => {
 					mcp.tokenSecret = v ?? "";
+					updateServer();
 					await save();
 				}),
 			);
-		const config = JSON.stringify({ mcpServers: { "paper-manager": { type: "http", url: `http://127.0.0.1:${mcp.port}/mcp` } } }, null, 2);
-		const command = `claude mcp add --transport http paper-manager http://127.0.0.1:${mcp.port}/mcp`;
-		new Setting(containerEl)
-			.setClass("pm-setting-stacked")
-			.setName("Client configuration")
-			.setDesc(
-				createFragment((f) => {
-					f.appendText("Claude Code:");
-					f.createEl("pre", { cls: "pm-settings-code", text: command });
-					f.appendText("Other clients (JSON):");
-					f.createEl("pre", { cls: "pm-settings-code", text: config });
-				}),
-			)
-			.addButton((b) =>
-				b.setButtonText("Copy command").onClick(async () => {
-					await navigator.clipboard.writeText(command);
-					new Notice("Command copied.");
-				}),
-			)
-			.addButton((b) =>
-				b.setButtonText("Copy JSON").onClick(async () => {
-					await navigator.clipboard.writeText(config);
-					new Notice("MCP client configuration copied.");
-				}),
-			);
+		const client = new Setting(containerEl).setClass("pm-setting-stacked").setName("Client configuration");
+		let command = "";
+		let config = "";
+		const updateServer = () => {
+			const url = `http://127.0.0.1:${server.activePort ?? mcp.port}/mcp`;
+			state.setDesc(server.running
+				? `Running at ${url}${server.pending ? ". Changes pending. Restart the server to apply the new port or token." : ""}`
+				: "Not running.");
+			config = JSON.stringify({ mcpServers: { "paper-manager": { type: "http", url } } }, null, 2);
+			command = `claude mcp add --transport http paper-manager ${url}`;
+			client.setDesc(createFragment((f) => {
+				f.appendText("Claude Code:");
+				f.createEl("pre", { cls: "pm-settings-code", text: command });
+				f.appendText("Other clients (JSON):");
+				f.createEl("pre", { cls: "pm-settings-code", text: config });
+			}));
+		};
+		updateServer();
+		client.addButton((b) => b.setButtonText("Copy command").onClick(async () => {
+			await navigator.clipboard.writeText(command);
+			new Notice("Command copied.");
+		})).addButton((b) => b.setButtonText("Copy JSON").onClick(async () => {
+			await navigator.clipboard.writeText(config);
+			new Notice("MCP client configuration copied.");
+		}));
 
 		// ---- Properties ----
 		containerEl = panes.general;
