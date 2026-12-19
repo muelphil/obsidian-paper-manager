@@ -8,7 +8,8 @@ Tasks that link to a paper are tied to its status, so a reading list such as
 - [x] [[DecodingTrust|Wang et al. (2023)]]
 ```
 
-always shows where each paper stands.
+always shows where each paper stands. Markdown links such as `[Paper](Paper.md)` also work.
+Tasks in fenced code examples are ignored.
 
 ## Status characters
 

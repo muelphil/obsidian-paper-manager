@@ -24,13 +24,14 @@
 import { RangeSetBuilder } from "@codemirror/state";
 import { Decoration, type DecorationSet, type EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { Editor, MarkdownView, Menu, Notice, TFile, debounce, editorInfoField, getIcon, getLinkpath } from "obsidian";
+import { maskCode, protectedLines } from "../../core/markdown-lines";
 import { setStatus } from "../../core/actions";
 import { isPaper, readPaper } from "../../core/paper";
 import type { StatusOption } from "../../core/settings";
 import type PaperManagerPlugin from "../../main";
 
 const TASK = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)(.)(\])/;
-const WIKILINK = /\[\[([^\]|#^]+)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]/g;
+const LINK = /(?:\[\[([^\]|#^]+)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]|\[[^\]]*\]\((<[^>]+>|(?:[^()\s]|\([^)]*\))+)(?:\s+"[^"]*")?\))/g;
 
 interface Task {
 	line: number;
@@ -90,9 +91,15 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 		const m = TASK.exec(line);
 		if (!m || cfg().mode === "off") return null;
 		const rest = line.slice(m[0].length);
-		const links = Array.from(rest.matchAll(WIKILINK));
+		const links = Array.from(maskCode(rest).matchAll(LINK)).filter((link) => !/[!\\]/.test(rest[(link.index ?? 0) - 1] ?? ""));
 		if (links.length === 0) return [];
-		const resolve = (l: RegExpMatchArray) => app.metadataCache.getFirstLinkpathDest(getLinkpath(l[1].trim()), sourcePath);
+		const resolve = (l: RegExpMatchArray) => {
+			try {
+				const path = l[1] ?? decodeURIComponent(l[2].replace(/^<|>$/g, ""));
+				if (/^[a-z]+:/i.test(path)) return null;
+				return app.metadataCache.getFirstLinkpathDest(getLinkpath(path.trim()), sourcePath);
+			} catch { return null; }
+		};
 		if (cfg().mode === "start") {
 			const first = links[0];
 			if (rest.slice(0, first.index ?? 0).replace(/[\s*_~=]/g, "") !== "") return [];
@@ -105,9 +112,10 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 	const parseTasks = (sourcePath: string, data: string): Task[] => {
 		const counts = new Map<string, number>();
 		const tasks: Task[] = [];
+		const excluded = protectedLines(data);
 		data.split("\n").forEach((text, line) => {
 			const m = TASK.exec(text);
-			if (!m || !text.includes("[[")) return;
+			if (!m || excluded.has(line)) return;
 			const papers = monitoredPapers(text, sourcePath);
 			if (!papers || papers.length === 0) return;
 			const n = (counts.get(papers[0].path) ?? 0) + 1;
@@ -129,14 +137,19 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 	const editLines = async (file: TFile, edit: (line: string) => string | null): Promise<void> => {
 		const ed = editorFor(file);
 		if (ed) {
+			const excluded = protectedLines(ed.getValue());
 			for (let i = 0; i < ed.lineCount(); i++) {
+				if (excluded.has(i)) continue;
 				const before = ed.getLine(i);
 				const after = edit(before);
 				if (after !== null && after !== before) replaceChanged(ed, i, before, after);
 			}
 			return;
 		}
-		await app.vault.process(file, (data) => data.split("\n").map((l) => edit(l) ?? l).join("\n"));
+		await app.vault.process(file, (data) => {
+			const excluded = protectedLines(data);
+			return data.split("\n").map((l, n) => excluded.has(n) ? l : edit(l) ?? l).join("\n");
+		});
 	};
 
 	/** Gives every monitored task linking to the paper (in all notes) the checkbox char. */
@@ -278,9 +291,11 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 			.map((r) => [Math.min(r.anchor.line, r.head.line), Math.max(r.anchor.line, r.head.line)] as const)
 			.filter(([from, to]) => from !== to);
 		if (!editor || !ranges.some(([from, to]) => line >= from && line <= to)) return [{ line, papers }];
+		const excluded = protectedLines(editor.getValue());
 		const out: TaskTarget[] = [];
 		for (const [from, to] of ranges) {
 			for (let l = from; l <= to; l++) {
+				if (excluded.has(l)) continue;
 				const text = editor.getLine(l);
 				const found = TASK.test(text) ? monitoredPapers(text, file.path) : null;
 				if (found?.length && !out.some((t) => t.line === l)) out.push({ line: l, papers: found });
@@ -355,6 +370,7 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 			}
 			if (line < 0) return;
 			const text = view.getMode() === "source" ? view.editor.getLine(line) : view.data.split("\n")[line];
+			if (protectedLines(view.getMode() === "source" ? view.editor.getValue() : view.data).has(line)) return;
 			const papers = monitoredPapers(text ?? "", file.path);
 			if (!papers || papers.length === 0) return;
 			evt.preventDefault();
@@ -372,6 +388,7 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 			const source = info.file;
 			if (!source || !cfg().contextMenu) return;
 			const line = editor.getCursor().line;
+			if (protectedLines(editor.getValue()).has(line)) return;
 			const own = monitoredPapers(editor.getLine(line), source.path) ?? [];
 			const targets = targetsAt(source, editor, line, own);
 			// The cursor line of a selection may hold no paper; the menu then shows the first selected task's status.
@@ -424,14 +441,25 @@ export function registerChecklistSync(plugin: PaperManagerPlugin): void {
 
 	// ---- Paper tasks are not struck through when checked (other tasks keep Obsidian's style) ----
 	const isPaperTask = (text: string, sourcePath: string) => (monitoredPapers(text, sourcePath)?.length ?? 0) > 0;
+	const exclusions = new WeakMap<object, Set<number>>();
 	const buildDecorations = (view: EditorView): DecorationSet => {
 		const builder = new RangeSetBuilder<Decoration>();
 		const path = view.state.field(editorInfoField, false)?.file?.path;
 		if (!path || cfg().mode === "off") return builder.finish();
+		const doc = view.state.doc;
+		let excluded = exclusions.get(doc);
 		for (const { from, to } of view.visibleRanges) {
 			for (let pos = from; pos <= to; ) {
 				const line = view.state.doc.lineAt(pos);
-				if (line.text.includes("[[") && isPaperTask(line.text, path)) {
+				if (isPaperTask(line.text, path)) {
+					if (!excluded) {
+						excluded = protectedLines(doc.toString());
+						exclusions.set(doc, excluded);
+					}
+					if (excluded.has(line.number - 1)) {
+						pos = line.to + 1;
+						continue;
+					}
 					const style = taskStyles.get(taskChar(line.text) ?? "");
 					builder.add(
 						line.from,
