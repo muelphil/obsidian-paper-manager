@@ -4,6 +4,9 @@
 
 Keys follow a pattern (Settings → Import & BibTeX → *Citekey pattern*, default `{auth}{year}` → `friel2024`).
 For duplicates, `a`, `b`, … are appended. A key you set yourself in a note's `citekey` property is kept.
+After inserting a Pandoc citation, choose **Pin citekey** in the notification to save the generated
+key to the paper. This keeps it stable across moves and new imports. If two notes have the same
+custom key, give each a distinct key before exporting their references.
 
 ## BibTeX entries
 
@@ -16,6 +19,11 @@ identifiers.
   `<collection>/<collection>.bib` (for example `Reading List/Reading List.bib`). With *Keep a BibTeX file
   per collection* on, these files stay up to date. Obsidian hides `.bib` files in the file explorer unless
   *Files and links → Detect all file extensions* is on.
+
+Generated files carry a warning on the first line. Keep that line intact for synchronization.
+If the usual filename already belongs to you, the plugin tries `<collection>.paper-manager.bib`
+in the same folder. It stops if both names are occupied by unmarked files. When the last paper
+moves out of a collection, the next sync clears the entries in its generated bibliography.
 
 ## References
 

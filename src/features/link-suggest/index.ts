@@ -9,6 +9,7 @@
  */
 import {
 	App,
+	Notice,
 	Editor,
 	EditorPosition,
 	EditorSuggest,
@@ -21,7 +22,8 @@ import {
 import type { LinkFormat } from "../../core/settings";
 import { isPaper, readPaper, shortcut, type Paper } from "../../core/paper";
 import type PaperManagerPlugin from "../../main";
-import { bibtexForFile } from "../bibtex/library";
+import { editFrontmatter } from "../../core/frontmatter";
+import { citekeyForFile } from "../bibtex/library";
 
 interface Item {
 	paper: Paper;
@@ -30,10 +32,6 @@ interface Item {
 	/** The entry stands for one of the paper's aliases. */
 	alias?: boolean;
 	score: number;
-}
-
-function citekeyOf(app: App, plugin: PaperManagerPlugin, file: TFile): string {
-	return /^@\w+\s*\{\s*([^,\s]+)/.exec(bibtexForFile(app, plugin.settings, file))?.[1] ?? file.basename;
 }
 
 class PaperSuggest extends EditorSuggest<Item> {
@@ -137,12 +135,32 @@ class PaperSuggest extends EditorSuggest<Item> {
 		const context = this.context;
 		if (!context) return;
 		if (this.mode === "cite") {
-			this.insert(context, `[@${citekeyOf(this.plugin.app, this.plugin, item.paper.file)}]`);
+			this.cite(context, item.paper.file);
 			return;
 		}
 		// Alias entries insert the alias; paper entries use the default format from the settings.
 		const display = item.alias ? item.label : displayText(item.paper, this.plugin.settings.links.insertAs, this.aliasesOf(item.paper));
 		this.insert(context, this.link(item.paper, display, context.file?.path ?? ""));
+	}
+
+	private cite(context: EditorSuggestContext, file: TFile): void {
+		const { app, settings } = this.plugin;
+		try {
+			const key = citekeyForFile(app, settings, file);
+			this.insert(context, `[@${key}]`);
+			if (app.metadataCache.getFileCache(file)?.frontmatter?.citekey) return;
+			const message = createFragment();
+			message.createSpan({ text: `Keep ${key} stable when papers move? ` });
+			message.createEl("button", { text: "Pin citekey" }).addEventListener("click", () => {
+				void editFrontmatter(app, file, (fm) => {
+					if (fm.citekey || citekeyForFile(app, settings, file) !== key) throw new Error("The citekey changed. Check the citation.");
+					fm.citekey = key;
+				}).catch((e) => new Notice(String(e)));
+			});
+			new Notice(message, 10000);
+		} catch (e) {
+			new Notice(String(e));
+		}
 	}
 
 	private link(paper: Paper, display: string, sourcePath: string): string {
@@ -174,11 +192,11 @@ class PaperSuggest extends EditorSuggest<Item> {
 			{ label: `Title (year)`, text: this.link(paper, displayText(paper, "title-year", []), context.file?.path ?? "") },
 			...this.aliasesOf(paper).map((a) => ({ label: `Alias — ${a}`, text: this.link(paper, a, context.file?.path ?? "") })),
 			{ label: "Link without display text", text: this.link(paper, "", context.file?.path ?? "") },
-			{ label: "Pandoc citation [@citekey]", text: `[@${citekeyOf(this.plugin.app, this.plugin, paper.file)}]` },
+			{ label: "Pandoc citation [@citekey]", text: "" },
 		];
 		const saved = { ...context };
 		this.close();
-		new FormatModal(this.plugin.app, options, (choice) => this.insert(saved, choice.text)).open();
+		new FormatModal(this.plugin.app, options, (choice) => choice.text ? this.insert(saved, choice.text) : this.cite(saved, paper.file)).open();
 	}
 }
 

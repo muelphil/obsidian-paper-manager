@@ -24,7 +24,11 @@ export function registerBibtex(plugin: PaperManagerPlugin): void {
 		id: "write-bib-files",
 		name: "Write a BibTeX file for each collection",
 		callback: async () => {
-			const written = await writeCollectionBibFiles(app, plugin.settings);
+			const written = await writeCollectionBibFiles(app, plugin.settings).catch((e) => {
+				new Notice(String(e));
+				return null;
+			});
+			if (!written) return;
 			new Notice(
 				written.length === 0
 					? "BibTeX files are already up to date (one .bib file inside each collection folder)."
@@ -37,9 +41,7 @@ export function registerBibtex(plugin: PaperManagerPlugin): void {
 	const sync = debounce(
 		() => {
 			if (!plugin.settings.bibtex.autoExport) return;
-			writeCollectionBibFiles(app, plugin.settings).catch((e) =>
-				console.error("Paper Manager++: writing BibTeX files failed", e),
-			);
+			writeCollectionBibFiles(app, plugin.settings).catch((e) => new Notice(String(e)));
 		},
 		3000,
 		true,

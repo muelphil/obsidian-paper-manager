@@ -14,7 +14,7 @@ import { collectionName, collectionOf } from "../../core/collections";
 import { readPaper, shortcut, visibleTags } from "../../core/paper";
 import { folderSuggest } from "../../core/suggest";
 import type PaperManagerPlugin from "../../main";
-import { bibtexForFile } from "../bibtex/library";
+import { allCitekeys, bibtexForFile } from "../bibtex/library";
 import { formatReference } from "../reference/reference";
 
 const engine = new Liquid({ jsTruthy: true });
@@ -81,12 +81,12 @@ export function summaryOf(body: string): string {
 	);
 }
 
-export async function paperVariables(app: App, plugin: PaperManagerPlugin, file: TFile, sourcePath: string) {
+export async function paperVariables(app: App, plugin: PaperManagerPlugin, file: TFile, sourcePath: string, keys = allCitekeys(app, plugin.settings)) {
 	const paper = readPaper(app, file, plugin.settings);
 	const content = await app.vault.cachedRead(file);
 	const body = content.slice(getFrontMatterInfo(content).contentStart).trim();
 	const fm = (app.metadataCache.getFileCache(file)?.frontmatter ?? {}) as Record<string, unknown>;
-	const bibtex = bibtexForFile(app, plugin.settings, file);
+	const bibtex = bibtexForFile(app, plugin.settings, file, keys);
 	const short = shortcut(paper);
 	return {
 		title: paper.title,
@@ -113,7 +113,8 @@ export async function paperVariables(app: App, plugin: PaperManagerPlugin, file:
 
 export async function renderExport(app: App, plugin: PaperManagerPlugin, files: TFile[], template: string, sourcePath = ""): Promise<string> {
 	const papers = [];
-	for (const f of files) papers.push(await paperVariables(app, plugin, f, sourcePath));
+	const keys = allCitekeys(app, plugin.settings);
+	for (const f of files) papers.push(await paperVariables(app, plugin, f, sourcePath, keys));
 	const today = new Date().toISOString().slice(0, 10);
 	return String(await engine.parseAndRender(template, { papers, count: papers.length, today })).trim() + "\n";
 }
@@ -122,6 +123,9 @@ export class ExportModal extends Modal {
 	private templateIndex = 0;
 	private output!: HTMLTextAreaElement;
 	private target = "";
+	private revision = 0;
+	private rendered = "";
+	private error!: HTMLElement;
 
 	constructor(
 		private plugin: PaperManagerPlugin,
@@ -141,7 +145,7 @@ export class ExportModal extends Modal {
 		this.setTitle(`Export ${this.files.length} paper${this.files.length === 1 ? "" : "s"}`);
 		new Setting(this.contentEl)
 			.setName("Template")
-			.setDesc("Add your own templates under Settings → Paper Manager++ → Export.")
+			.setDesc("Add your own templates under Settings → Paper Manager++ → Notes, links & export.")
 			.addDropdown((d) => {
 				for (const [i, template] of this.templates.entries()) d.addOption(String(i), template.name);
 				d.setValue("0").onChange((v) => {
@@ -151,6 +155,7 @@ export class ExportModal extends Modal {
 			});
 		this.output = this.contentEl.createEl("textarea", { cls: "pm-import-text pm-export-output" });
 		this.output.rows = 16;
+		this.error = this.contentEl.createDiv({ cls: "pm-import-hint", attr: { role: "alert" } });
 		new Setting(this.contentEl)
 			.setName("Save as note")
 			.addText((t) => {
@@ -158,7 +163,7 @@ export class ExportModal extends Modal {
 				t.setValue(this.target).onChange((v) => (this.target = v.trim()));
 				t.inputEl.addClass("pm-settings-wide");
 			})
-			.addButton((b) => b.setButtonText("Save note").onClick(() => void this.save()))
+			.addButton((b) => b.setButtonText("Save note").onClick(() => void this.save().catch((e) => new Notice(String(e)))))
 			.addButton((b) =>
 				b
 					.setButtonText("Copy")
@@ -173,15 +178,26 @@ export class ExportModal extends Modal {
 	}
 
 	private async update(): Promise<void> {
-		const template = this.templates[this.templateIndex];
+		const revision = ++this.revision;
+		const buttons = this.contentEl.querySelectorAll("button");
+		buttons.forEach((b) => (b.disabled = true));
+		this.output.disabled = true;
+		this.output.value = "";
+		this.error.empty();
 		try {
-			this.output.value = await renderExport(this.app, this.plugin, this.files, template.template, this.target);
+			const text = await renderExport(this.app, this.plugin, this.files, this.templates[this.templateIndex].template, this.target);
+			if (revision !== this.revision) return;
+			this.output.value = this.rendered = text;
+			this.output.disabled = false;
+			buttons.forEach((b) => (b.disabled = false));
 		} catch (e) {
-			this.output.value = `Template error: ${e instanceof Error ? e.message : String(e)}`;
+			if (revision === this.revision) this.error.setText(`Export failed: ${e instanceof Error ? e.message : String(e)}`);
 		}
 	}
 
 	private async save(): Promise<void> {
+		if (this.output.disabled) return;
+		const revision = this.revision;
 		let path = normalizePath(this.target || "Paper export.md");
 		if (!path.endsWith(".md")) path += ".md";
 		if (this.app.vault.getAbstractFileByPath(path)) {
@@ -193,15 +209,17 @@ export class ExportModal extends Modal {
 		// Links are generated relative to the new note.
 		const template = this.templates[this.templateIndex];
 		const content =
-			this.output.value === (await renderExport(this.app, this.plugin, this.files, template.template, this.target))
+			this.output.value === this.rendered
 				? await renderExport(this.app, this.plugin, this.files, template.template, path)
 				: this.output.value;
+		if (revision !== this.revision) return;
 		const file = await this.app.vault.create(path, content);
 		this.close();
 		await this.app.workspace.getLeaf("tab").openFile(file);
 	}
 
 	onClose(): void {
+		this.revision++;
 		this.contentEl.empty();
 	}
 }
