@@ -92,9 +92,11 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 	}
 
 	private activate(id: string): void {
+		if (id !== this.activeTab) this.containerEl.scrollTop = 0;
 		this.activeTab = id;
 		this.containerEl.querySelectorAll<HTMLElement>(".pm-settings-tab").forEach((button) => {
 			button.toggleClass("is-active", button.dataset.tab === id);
+			button.setAttr("aria-pressed", String(button.dataset.tab === id));
 		});
 		this.containerEl.querySelectorAll<HTMLElement>(".pm-settings-pane").forEach((pane) => pane.toggle(pane.dataset.tab === id));
 	}
@@ -116,7 +118,6 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 			panes[id] = pane;
 		}
 		this.activate(this.activeTab);
-		window.setTimeout(() => (this.containerEl.scrollTop = scroll), 0);
 		let containerEl = panes.general;
 
 		new Setting(containerEl)
@@ -347,9 +348,10 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 				}),
 			);
 		{
-			const table = containerEl.createEl("table", { cls: "pm-status-table" });
+			const table = containerEl.createDiv("pm-status-editor").createEl("table", { cls: "pm-status-table" });
 			const head = table.createEl("tr");
-			for (const h of ["", "Status", "Color", "Checkbox", "Icon", "", ""]) head.createEl("th", { text: h });
+			const labels = ["", "Status", "Color", "Checkbox", "Icon", "", ""];
+			for (const h of labels) head.createEl("th", { text: h });
 			const usedChars = () => settings.statuses.map((s) => s.char).filter(Boolean);
 			settings.statuses.forEach((status, i) => {
 				const tr = table.createEl("tr");
@@ -360,8 +362,10 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 					preview.style.setProperty("--pm-status-color", status.color);
 				};
 				paint();
-				const input = (td: HTMLElement, value: string, placeholder: string, cls: string, onChange: (v: string) => void) => {
+				const input = (td: HTMLTableCellElement, value: string, placeholder: string, cls: string, onChange: (v: string) => void) => {
 					const el = td.createEl("input", { type: "text", cls, value, placeholder });
+					td.dataset.label = labels[td.cellIndex];
+					el.setAttr("aria-label", labels[td.cellIndex]);
 					el.addEventListener("change", () => void (async () => {
 						onChange(el.value);
 						paint();
@@ -406,16 +410,17 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 				});
 				iconSuggest(this.app, iconEl);
 				const actions = tr.createEl("td", { cls: "pm-status-actions" });
-				const move = actions.createSpan({ cls: "clickable-icon" });
+				const move = actions.createEl("button", { cls: "clickable-icon" });
 				setIcon(move, "arrow-up");
 				move.title = "Move up";
+				move.disabled = i === 0;
 				move.addEventListener("click", () => void (async () => {
 					if (i === 0) return;
 					[settings.statuses[i - 1], settings.statuses[i]] = [settings.statuses[i], settings.statuses[i - 1]];
 					await save();
 					this.refresh();
 				})());
-				const del = tr.createEl("td").createSpan({ cls: "clickable-icon" });
+				const del = tr.createEl("td").createEl("button", { cls: "clickable-icon" });
 				setIcon(del, "trash");
 				del.title = "Remove";
 				del.addEventListener("click", () => void (async () => {
@@ -614,6 +619,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 				}
 			};
 			new Setting(containerEl)
+				.setClass("pm-setting-stacked")
 				.setName(`Endpoint ${i + 1}`)
 				.addText((t) =>
 					t.setPlaceholder("Name").setValue(endpoint.name).onChange(async (v) => {
@@ -646,6 +652,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 				);
 			let manual = "";
 			new Setting(containerEl)
+				.setClass("pm-setting-stacked")
 				.setName("Models")
 				.setDesc(
 					endpoint.models.length === 0
@@ -973,6 +980,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 			);
 		settings.export.templates.forEach((tpl, i) => {
 			new Setting(containerEl)
+				.setClass("pm-template-editor")
 				.addText((t) =>
 					t.setPlaceholder("Name").setValue(tpl.name).onChange(async (v) => {
 						tpl.name = v;
@@ -1061,6 +1069,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 		const config = JSON.stringify({ mcpServers: { "paper-manager": { type: "http", url: `http://127.0.0.1:${mcp.port}/mcp` } } }, null, 2);
 		const command = `claude mcp add --transport http paper-manager http://127.0.0.1:${mcp.port}/mcp`;
 		new Setting(containerEl)
+			.setClass("pm-setting-stacked")
 			.setName("Client configuration")
 			.setDesc(
 				createFragment((f) => {
@@ -1101,6 +1110,15 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 					}),
 				);
 		}
+		// Keep each heading and its rows together in both the native and legacy layouts.
+		for (const pane of Object.values(panes)) {
+			let section: HTMLElement | undefined;
+			for (const row of Array.from(pane.children)) {
+				if (!section || row.hasClass("setting-item-heading")) section = pane.createEl("section", { cls: "pm-settings-section" });
+				section.appendChild(row);
+			}
+		}
+		this.containerEl.scrollTop = scroll;
 	}
 
 	/** Summarizer instructions: built-in, or a vault note created from them. */

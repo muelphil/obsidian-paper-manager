@@ -1,58 +1,4 @@
-// Run after npm run build. Requires the Obsidian CLI and the repository's test-vault.
-import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { transformSync } from "esbuild";
-
-const vault = realpathSync(fileURLToPath(new URL("../test-vault", import.meta.url)));
-const cli = process.env.OBSIDIAN_CLI || "obsidian" + (process.platform === "win32" ? ".com" : "");
-
-async function fixture(expected, run) {
-	const v = app.vault;
-	const p = app.plugins.plugins["paper-manager-plus"];
-	const q = selector => document.querySelector(selector);
-	const check = (ok, message) => { if (!ok) throw Error(message); };
-	check(v.adapter.basePath === expected && !p.jobs.running && !q(".modal"), "Wrong vault or vault busy");
-	const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-	const until = async fn => {
-		for (let i = 0; i < 80; i++) {
-			if (fn()) return;
-			await wait(100);
-		}
-		throw Error("Timed out waiting for " + fn);
-	};
-	const close = async () => {
-		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }));
-		await wait(250);
-	};
-	const root = "ImportTest" + Date.now();
-	const folder = await v.createFolder(root);
-	const original = p.settings;
-	const save = p.saveSettings;
-	try {
-		// Isolate collections and PDF moves from the test library. Never persist these overrides.
-		p.settings = structuredClone(original);
-		p.settings.paperTag = root;
-		p.settings.pinnedCollections = [];
-		p.settings.paperSubfolders = ["Papers"];
-		Object.assign(p.settings.import, { noteFolder: "", pdfFolder: root + "/Shared", pdfBesideNote: false, downloadPdf: false, fileName: "{{ title }}", templatePath: "" });
-		p.saveSettings = async () => {};
-		await run({ p, v, root, q, wait, until, close, check });
-		return "Import test passed";
-	} finally {
-		if (q(".pm-import-modal")) await close();
-		p.settings = original;
-		p.saveSettings = save;
-		if (folder.path === root) await v.delete(folder, true);
-	}
-}
-
-function test(run) {
-	const code = transformSync("(" + fixture.toString() + ")(" + JSON.stringify(vault) + "," + run.toString() + ")", { minify: true }).code.trim();
-	const out = execFileSync(cli, ["vault=test-vault", "eval", "code=" + code], { encoding: "utf8", timeout: 60000 });
-	if (!out.includes("Import test passed")) throw Error(run.name + " failed: " + out);
-	console.log(run.name, "passed");
-}
+import { test } from "./vault.mjs";
 
 test(async function input({ p, v, root, q, wait, until, close, check }) {
 	for (let i = 0; i < 5; i++) {
@@ -225,7 +171,7 @@ test(async function noteMenu({ p, v, root, q, until, wait, check }) {
 	}
 });
 
-test(async function settingsSearch({ p, until, check }) {
+test(async function settingsSearch({ p, until, wait, check }) {
 	const tab = p.settingTab;
 	if (typeof tab.update !== "function") return;
 	const previous = tab.activeTab;
@@ -233,6 +179,8 @@ test(async function settingsSearch({ p, until, check }) {
 		app.setting.open();
 		app.setting.openTabById(p.manifest.id);
 		await until(() => [...tab.containerEl.querySelectorAll(".pm-settings-pane")].some(el => el.offsetWidth));
+		// The separate settings window finishes opening and restores focus after the rows mount.
+		await wait(600);
 		const root = tab.containerEl;
 		const doc = root.ownerDocument;
 		const tabs = root.querySelectorAll(".pm-settings-tab");
@@ -241,6 +189,8 @@ test(async function settingsSearch({ p, until, check }) {
 			button.click();
 			const visible = [...root.querySelectorAll(".pm-settings-pane")].filter(el => el.offsetWidth);
 			check(visible.length === 1 && visible[0].dataset.tab === button.dataset.tab, "Switch settings sections");
+			const heading = visible[0].querySelector(".setting-item-heading");
+			check(parseFloat(doc.defaultView.getComputedStyle(heading).paddingTop) > 0, "Heading spacing");
 		}
 		const search = doc.querySelector(".mod-settings input[type=search]");
 		search.focus();
@@ -248,6 +198,7 @@ test(async function settingsSearch({ p, until, check }) {
 		search.dispatchEvent(new Event("input", { bubbles: true }));
 		const hit = () => [...doc.querySelectorAll(".setting-search-result-item")].find(el => el.innerText.includes("Import & BibTeX"));
 		await until(hit);
+		await wait(250);
 		hit().click();
 		await until(() => tab.activeTab === "import" && tab.containerEl.innerText.includes("PDF storage"));
 	} finally {
