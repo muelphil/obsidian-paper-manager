@@ -11,7 +11,7 @@ import {
 	showCollectionMenu,
 } from "../../core/collections";
 import { emptyFilter, type SavedView, type ViewFilter } from "../../core/settings";
-import { addSearchClear, tagColor } from "../../core/ui";
+import { addSearchClear, tagColor, tagLabel } from "../../core/ui";
 import type PaperManagerPlugin from "../../main";
 import { isFilterActive, sameFilter } from "./view-state";
 
@@ -66,6 +66,7 @@ export class FilterBar {
 	private searchEl: HTMLInputElement;
 	private syncClear: () => void = () => {};
 	private semanticMode = false;
+	private request = 0;
 	private applyMode: () => void = () => undefined;
 	private viewsEl: HTMLElement;
 	private collectionsEl: HTMLElement;
@@ -92,7 +93,10 @@ export class FilterBar {
 		const applyMode = () => {
 			const available = this.host.plugin.embeddings.configured;
 			modeBtn.toggle(available);
-			if (!available) this.semanticMode = false;
+			if (!available && this.semanticMode) {
+				this.semanticMode = false;
+				this.resetSearch();
+			}
 			modeBtn.toggleClass("is-active", this.semanticMode);
 			setIcon(modeBtn, this.semanticMode ? "sparkles" : "text-search");
 			setTooltip(modeBtn, this.semanticMode ? "Semantic search (press Enter). Click for keyword search." : "Keyword search. Click for semantic search.");
@@ -102,25 +106,31 @@ export class FilterBar {
 		modeBtn.addEventListener("click", () => {
 			this.semanticMode = !this.semanticMode;
 			this.host.setSearch("");
-			this.host.clearSemanticSearch();
-			this.searchEl.value = "";
+			this.resetSearch();
+			this.renderChips(this.host.getFilter());
 			applyMode();
 			this.searchEl.focus();
 		});
 		this.syncClear = addSearchClear(search, this.searchEl);
 		this.searchEl.addEventListener("input", () => {
 			if (!this.semanticMode) this.host.setSearch(this.searchEl.value);
-			else if (!this.searchEl.value.trim()) this.host.clearSemanticSearch();
+			else {
+				this.request++;
+				this.host.clearSemanticSearch();
+			}
+			search.removeClass("is-busy");
+			this.renderChips(this.host.getFilter());
 		});
 		this.searchEl.addEventListener("keydown", (evt) => void (async () => {
 			if (evt.key !== "Enter" || !this.semanticMode || !this.searchEl.value.trim()) return;
+			const request = ++this.request;
 			search.addClass("is-busy");
 			try {
 				await this.host.runSemanticSearch(this.searchEl.value.trim());
 			} catch (e) {
 				new Notice(`Semantic search failed: ${e instanceof Error ? e.message : String(e)}`);
 			} finally {
-				search.removeClass("is-busy");
+				if (request === this.request) search.removeClass("is-busy");
 			}
 		})());
 		applyMode();
@@ -141,6 +151,14 @@ export class FilterBar {
 		const second = bar.createDiv("pm-bar-row");
 		this.collectionsEl = second.createDiv("pm-collections");
 		this.chipsEl = second.createDiv("pm-active-filters");
+	}
+
+	resetSearch(): void {
+		this.request++;
+		this.host.clearSemanticSearch();
+		this.searchEl.value = "";
+		this.searchEl.parentElement?.removeClass("is-busy");
+		this.syncClear();
 	}
 
 	private get settings() {
@@ -215,6 +233,7 @@ export class FilterBar {
 			setTooltip(btn, "Apply saved view (right-click for options)");
 			btn.addEventListener("click", () => {
 				// Clicking the active view again returns to the unfiltered table.
+				this.resetSearch();
 				const next = sameFilter(filter, view.filter) ? emptyFilter() : view.filter;
 				this.host.setFilter({ ...next, tags: [...next.tags], statuses: [...next.statuses] });
 			});
@@ -352,7 +371,7 @@ export class FilterBar {
 		el.empty();
 		// The collection has its own row, so it does not need a chip here.
 		this.statusLabel.setText(filter.statuses.length ? `Status (${filter.statuses.length})` : "Status");
-		if (!isFilterActive({ ...filter, collection: "" })) return;
+		if (!this.searchEl.value.trim() && !isFilterActive({ ...filter, collection: "" })) return;
 		const chip = (text: string, onRemove: () => void, color?: string, icon?: string) => {
 			const c = el.createEl("button", {
 				cls: "pm-pill is-selected",
@@ -370,13 +389,16 @@ export class FilterBar {
 		}
 		for (const tag of filter.tags) {
 			chip(
-				`#${tag}`,
+				tagLabel(tag),
 				() => this.patch({ tags: filter.tags.filter((t) => t !== tag) }),
 				this.settings.tagColors === "colored" ? tagColor(tag) : undefined,
 			);
 		}
 		const clear = el.createEl("button", { cls: "pm-bar-button pm-clear", text: "Clear all" });
 		// Sorting is shown in the column header only and is kept when filters are cleared.
-		clear.addEventListener("click", () => this.host.setFilter({ ...emptyFilter(), sort: filter.sort }));
+		clear.addEventListener("click", () => {
+			this.resetSearch();
+			this.host.setFilter({ ...emptyFilter(), sort: filter.sort });
+		});
 	}
 }

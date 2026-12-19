@@ -66,16 +66,21 @@ export function listCollections(app: App, settings: PaperManagerSettings): strin
 	return [...folders].sort((a, b) => a.localeCompare(b));
 }
 
-export function collectionName(path: string): string {
+export function collectionName(path: string, choices: string[] = []): string {
 	if (path === "/" || path === "") return "Vault (top level)";
-	return path.split("/").pop() ?? path;
+	const parts = path.split("/");
+	for (let n = 1; n < parts.length; n++) {
+		const label = parts.slice(-n).join("/");
+		if (!choices.some((other) => other !== path && (other === label || other.endsWith("/" + label)))) return label;
+	}
+	return path;
 }
 
 /** True if the file lives in the collection folder or one of its subfolders. */
-export function inCollection(file: TFile, collection: string): boolean {
+export function inCollection(file: TFile, collection: string, settings: PaperManagerSettings): boolean {
 	if (!collection) return true;
 	const parent = file.parent?.path ?? "/";
-	if (collection === "/") return true;
+	if (collection === "/") return collectionOf(file, settings) === "/";
 	return parent === collection || parent.startsWith(collection + "/");
 }
 
@@ -150,10 +155,11 @@ export function showCollectionMenu(
 	current?: string,
 ): void {
 	const menu = new Menu();
-	for (const path of listCollections(app, settings)) {
+	const paths = listCollections(app, settings);
+	for (const path of paths) {
 		menu.addItem((item) =>
 			item
-				.setTitle(collectionName(path))
+				.setTitle(collectionName(path, paths))
 				.setIcon("folder")
 				.setChecked(path === current)
 				.onClick(() => onPick(path)),
@@ -255,14 +261,14 @@ export function renderCollectionChooser(
 	};
 	const choices = base ? ["", ...paths] : paths;
 	if (paths.length > 5) {
-		const btn = button(selected, selected ? collectionName(selected) : base ? "All collections" : "Choose collection");
+		const btn = button(selected, selected ? collectionName(selected, paths) : base ? "All collections" : "Choose collection");
 		btn.addClass("pm-collection-dropdown");
 		setIcon(btn.createSpan(), "chevron-down");
 		btn.addEventListener("click", (evt) => {
 			const menu = new Menu();
 			for (const path of choices) {
 				menu.addItem((item) => item
-					.setTitle(path ? collectionName(path) : "All collections")
+					.setTitle(path ? collectionName(path, paths) : "All collections")
 					.setIcon(path ? "folder" : "library")
 					.setChecked(selected === path)
 					.onClick(() => select(path)));
@@ -275,7 +281,7 @@ export function renderCollectionChooser(
 		base?.onDropdown(btn);
 	} else {
 		for (const path of choices) {
-			const btn = button(path, path ? collectionName(path) : "All");
+			const btn = button(path, path ? collectionName(path, paths) : "All");
 			btn.addEventListener("click", () => select(path));
 			if (path) base?.onFolder(btn, path);
 		}

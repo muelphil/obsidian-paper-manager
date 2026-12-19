@@ -43,7 +43,10 @@ Selection works like a file manager: click a row to select it, Ctrl/Cmd-click to
 range. Group headers have their own checkbox. The header checkbox selects all visible papers; with papers
 selected, it clears the selection. Clicking empty space below the rows also clears it.
 
-While papers are selected, the header becomes an action bar:
+Bulk actions and dragging a selection apply only to visible selected papers. The footer shows how
+many selected papers the filters exclude. Choose **Keep visible only** to drop the hidden selection.
+
+While visible papers are selected, the header becomes an action bar.
 
 - **Status**, **Move**, **Copy references**, **Summarize**,
 - the number selected (and how many filters hide),

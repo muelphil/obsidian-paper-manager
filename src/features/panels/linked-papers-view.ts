@@ -6,7 +6,7 @@
 import { ItemView, Keymap, TFile, WorkspaceLeaf, debounce, getLinkpath, setIcon, setTooltip } from "obsidian";
 import { openPaper, openSideBySide } from "../../core/actions";
 import { isPaper, readPaper, resolvePdf, shortcut } from "../../core/paper";
-import { renderStatusPill } from "../../core/ui";
+import { keyboardButton, renderStatusPill } from "../../core/ui";
 import type PaperManagerPlugin from "../../main";
 
 export const LINKED_VIEW = "paper-manager-linked";
@@ -42,9 +42,10 @@ export class LinkedPapersView extends ItemView {
 		const refresh = debounce(() => this.render(), 200, true);
 		this.registerEvent(
 			this.app.workspace.on("file-open", (file) => {
-				if (file && file.extension === "md") {
+				if (file && file.extension === "md" && file !== this.file) {
+					this.highlighted = [];
 					this.file = file;
-					refresh();
+					this.render();
 				}
 			}),
 		);
@@ -84,6 +85,7 @@ export class LinkedPapersView extends ItemView {
 		}
 		const papers = this.linkedPapers(file);
 		this.papers = papers;
+		this.highlighted = this.highlighted.filter((f) => papers.includes(f));
 		this.rows.clear();
 		this.selectButton = null;
 		el.createDiv({ cls: "pm-panel-caption", text: `${papers.length} paper${papers.length === 1 ? "" : "s"} linked in “${file.basename}”` });
@@ -98,6 +100,7 @@ export class LinkedPapersView extends ItemView {
 				const row = el.createDiv("pm-panel-paper");
 				row.createDiv({ cls: "pm-panel-paper-title", text: isPaper(this.app, source, this.plugin.settings) ? readPaper(this.app, source, this.plugin.settings).title : source.basename });
 				row.createDiv({ cls: "pm-panel-paper-sub", text: source.parent?.path ?? "" });
+				keyboardButton(row);
 				row.addEventListener("click", (evt) => void this.app.workspace.getLeaf(Keymap.isModEvent(evt)).openFile(source));
 			}
 		}
@@ -171,6 +174,7 @@ export class LinkedPapersView extends ItemView {
 			const pdf = head.createSpan({ cls: "clickable-icon pm-panel-pdf" });
 			setIcon(pdf, "columns-2");
 			setTooltip(pdf, "Open PDF and note side by side");
+			keyboardButton(pdf);
 			pdf.addEventListener("click", (evt) => {
 				evt.stopPropagation();
 				void openSideBySide(this.app, paper);
@@ -179,6 +183,7 @@ export class LinkedPapersView extends ItemView {
 		const sub = row.createDiv("pm-panel-paper-sub");
 		if (paper.status && this.plugin.settings.panelStatus) renderStatusPill(sub, paper.status, this.plugin.settings);
 		sub.createSpan({ text: shortcut(paper) });
+		keyboardButton(row);
 		row.addEventListener("click", (evt) => openPaper(this.app, this.plugin.settings, file, Keymap.isModEvent(evt)));
 		row.addEventListener("mouseover", (evt) =>
 			this.app.workspace.trigger("hover-link", { event: evt, source: LINKED_VIEW, hoverParent: this, targetEl: row, linktext: file.path }),

@@ -9,6 +9,20 @@ export function destructiveButton(button: ButtonComponent): ButtonComponent {
 	return button;
 }
 
+/** Give inline controls the same activation keys as buttons. */
+export function keyboardButton(el: HTMLElement): void {
+	el.tabIndex = 0;
+	el.setAttr("role", "button");
+	el.addEventListener("keydown", (evt) => {
+		if (evt.target !== el || (evt.key !== "Enter" && evt.key !== " ")) return;
+		evt.preventDefault();
+		evt.stopPropagation();
+		if (!evt.repeat) el.dispatchEvent(new MouseEvent("click", {
+			bubbles: true, ctrlKey: evt.ctrlKey, metaKey: evt.metaKey, shiftKey: evt.shiftKey, altKey: evt.altKey,
+		}));
+	});
+}
+
 /** Five clickable stars. Clicking the current rating again resets it to 0. */
 export function renderStars(
 	parent: HTMLElement,
@@ -20,6 +34,8 @@ export function renderStars(
 		el.empty();
 		for (let i = 1; i <= 5; i++) {
 			const star = el.createSpan({ cls: "pm-star" + (i <= value ? " is-filled" : "") });
+			keyboardButton(star);
+			star.setAttr("aria-pressed", String(value === i));
 			setIcon(star, "star");
 			star.setAttr("aria-label", `Rate ${i}`);
 			star.addEventListener("click", (evt) => {
@@ -53,6 +69,7 @@ export function renderStatusPill(
 	}
 	if (!status) pill.addClass("is-empty");
 	if (onClick) {
+		keyboardButton(pill);
 		pill.addClass("is-clickable");
 		setTooltip(pill, tooltip);
 		pill.addEventListener("click", (evt) => {
@@ -110,6 +127,7 @@ export function tagLabel(tag: string): string {
 }
 
 export function styleTagPill(pill: HTMLElement, tag: string, settings: PaperManagerSettings): void {
+	keyboardButton(pill);
 	if (settings.tagColors !== "colored") return;
 	pill.addClass("is-tinted");
 	pill.style.setProperty("--pm-pill-color", tagColor(tag));
@@ -122,10 +140,14 @@ export function styleTagPill(pill: HTMLElement, tag: string, settings: PaperMana
 export function addSearchClear(search: HTMLElement, input: HTMLInputElement): () => void {
 	const right = search.createDiv("pm-search-right");
 	const clear = right.createSpan({ cls: "pm-search-clear clickable-icon" });
+	keyboardButton(clear);
 	setIcon(clear, "x");
 	setTooltip(clear, "Clear search");
-	const mode = search.querySelector(".pm-search-mode");
-	if (mode) right.appendChild(mode);
+	const mode = search.querySelector<HTMLElement>(".pm-search-mode");
+	if (mode) {
+		keyboardButton(mode);
+		right.appendChild(mode);
+	}
 	const sync = () => clear.toggle(input.value.length > 0);
 	clear.addEventListener("click", () => {
 		input.value = "";

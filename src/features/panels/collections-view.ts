@@ -4,7 +4,7 @@
  * is configured).
  */
 import { ItemView, Keymap, Menu, Notice, TFile, WorkspaceLeaf, debounce, setIcon, setTooltip } from "obsidian";
-import { addSearchClear } from "../../core/ui";
+import { addSearchClear, keyboardButton } from "../../core/ui";
 import { openPaper } from "../../core/actions";
 import { PAPER_DRAG_TYPE, collectionName, collectionOf, listCollections, moveToCollection, openFolderPrompt } from "../../core/collections";
 import { isPaper, readPaper, shortcut, visibleTags, type Paper } from "../../core/paper";
@@ -14,6 +14,7 @@ export const COLLECTIONS_VIEW = "paper-manager-collections";
 
 export class CollectionsView extends ItemView {
 	private query = "";
+	private revision = 0;
 	private semantic = false;
 	private semanticHits: Paper[] | null = null;
 	private expanded = new Set<string>();
@@ -49,13 +50,18 @@ export class CollectionsView extends ItemView {
 		const applyMode = () => {
 			const available = this.plugin.embeddings.configured;
 			modeBtn.toggle(available);
-			if (!available) this.semantic = false;
+			if (!available) {
+				this.semantic = false;
+				this.semanticHits = null;
+				this.revision++;
+			}
 			modeBtn.toggleClass("is-active", this.semantic);
 			setIcon(modeBtn, this.semantic ? "sparkles" : "text-search");
 			setTooltip(modeBtn, this.semantic ? "Semantic search (Enter). Click for keyword search." : "Keyword search. Click for semantic search.");
 			this.inputEl.placeholder = this.semantic ? "Search by meaning, press Enter…" : "Search papers…";
 		};
 		modeBtn.addEventListener("click", () => {
+			this.revision++;
 			this.semantic = !this.semantic;
 			this.semanticHits = null;
 			applyMode();
@@ -64,22 +70,24 @@ export class CollectionsView extends ItemView {
 		addSearchClear(search, this.inputEl);
 		this.inputEl.addEventListener("input", () => {
 			this.query = this.inputEl.value;
-			if (!this.semantic || !this.query.trim()) {
-				this.semanticHits = null;
-				this.render();
-			}
+			this.revision++;
+			this.semanticHits = null;
+			this.render();
 		});
 		this.inputEl.addEventListener("keydown", (evt) => void (async () => {
 			if (evt.key !== "Enter" || !this.semantic || !this.query.trim()) return;
+			const revision = ++this.revision;
 			try {
 				const hits = await this.plugin.embeddings.search(this.query.trim(), 30);
+				if (this.revision !== revision || !this.inputEl.isConnected) return;
 				this.semanticHits = hits.map((h) => readPaper(this.app, h.file, this.plugin.settings));
 				this.render();
 			} catch (e) {
-				new Notice(`Semantic search failed: ${e instanceof Error ? e.message : String(e)}`);
+				if (this.revision === revision) new Notice(`Semantic search failed: ${e instanceof Error ? e.message : String(e)}`);
 			}
 		})());
 		const add = top.createSpan({ cls: "clickable-icon pm-panel-add" });
+		keyboardButton(add);
 		setIcon(add, "folder-plus");
 		setTooltip(add, "Add a collection folder");
 		add.addEventListener("click", () =>
@@ -134,7 +142,9 @@ export class CollectionsView extends ItemView {
 				text: `${matches.length} paper${matches.length === 1 ? "" : "s"} match${this.semanticHits ? " (by relevance)" : ""}`,
 			});
 		}
-		const rank = new Map((matches ?? []).map((p, i) => [p.file.path, i]));		for (const path of listCollections(this.app, this.plugin.settings)) {
+		const rank = new Map((matches ?? []).map((p, i) => [p.file.path, i]));
+		const paths = listCollections(this.app, this.plugin.settings);
+		for (const path of paths) {
 			const members = (matches ?? all)
 				.filter((p) => collectionOf(p.file, this.plugin.settings) === path)
 				.sort((a, b) => (matches ? (rank.get(a.file.path) ?? 0) - (rank.get(b.file.path) ?? 0) : a.title.localeCompare(b.title)));
@@ -142,8 +152,10 @@ export class CollectionsView extends ItemView {
 			const header = el.createDiv("pm-panel-collection");
 			setIcon(header.createSpan("pm-panel-chevron"), open ? "chevron-down" : "chevron-right");
 			setIcon(header.createSpan("pm-panel-folder"), "folder");
-			header.createSpan({ cls: "pm-panel-name", text: collectionName(path) });
+			header.createSpan({ cls: "pm-panel-name", text: collectionName(path, paths) });
 			header.createSpan({ cls: "pm-panel-count", text: String(members.length) });
+			keyboardButton(header);
+			header.setAttr("aria-expanded", String(open));
 			header.addEventListener("click", () => {
 				// During a search, collections with matches start expanded; "!path" remembers a manual collapse.
 				const key = matches ? "!" + path : path;
@@ -203,6 +215,7 @@ export class CollectionsView extends ItemView {
 		row.createDiv({ cls: "pm-panel-paper-title", text: paper.title });
 		const sub = [shortcut(paper), this.plugin.settings.panelStatus ? paper.status : "", withCollection ? collectionName(collectionOf(paper.file, this.plugin.settings)) : ""].filter(Boolean).join(" · ");
 		row.createDiv({ cls: "pm-panel-paper-sub", text: sub });
+		keyboardButton(row);
 		row.addEventListener("click", (evt) => openPaper(this.app, this.plugin.settings, paper.file, Keymap.isModEvent(evt)));
 		row.draggable = true;
 		row.addEventListener("dragstart", (evt) => {

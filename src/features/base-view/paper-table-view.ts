@@ -115,6 +115,7 @@ export class PaperTableView extends BasesView implements HoverParent, FilterBarH
 	private filter: ViewFilter;
 	private search = "";
 	/** Semantic search result (path -> score); null = no semantic search active. */
+	private searchRevision = 0;
 	private semantic: Map<string, number> | null = null;
 	private widths = new Map<string, number>();
 
@@ -163,16 +164,18 @@ export class PaperTableView extends BasesView implements HoverParent, FilterBarH
 		);
 		this.registerEvent(this.plugin.events.on("settings-changed", () => this.scheduleRender()));
 		this.registerEvent(
-			this.plugin.events.on("select-papers", (paths: unknown) => {
-				if (!this.rootEl.isConnected) return;
+			this.plugin.events.on("select-papers", (paths: unknown, target: unknown) => {
+				if (target !== this.rootEl || !this.rootEl.isConnected) return;
 				this.selection = new Set(paths as string[]);
 				this.scrollToSelection = true;
 				this.scheduleRender();
 			}),
 		);
 		this.registerEvent(
-			this.plugin.events.on("apply-filter", (change: unknown) => {
-				if (this.rootEl.isConnected) this.setFilter({ ...this.filter, ...(change as Partial<ViewFilter>) });
+			this.plugin.events.on("apply-filter", (change: unknown, target: unknown) => {
+				if (target !== this.rootEl || !this.rootEl.isConnected) return;
+				this.bar.resetSearch();
+				this.setFilter({ ...this.filter, ...(change as Partial<ViewFilter>) });
 			}),
 		);
 		this.register(() => {
@@ -185,15 +188,13 @@ export class PaperTableView extends BasesView implements HoverParent, FilterBarH
 
 	onDataUpdated(): void {
 		this.filter = loadFilter(this.config, this.search);
-		if (this.plugin.pendingSelection) {
-			this.selection = new Set(this.plugin.pendingSelection);
-			this.plugin.pendingSelection = null;
-			this.scrollToSelection = true;
-		}
-		const pending = this.plugin.pendingFilter;
+		const pending = this.plugin.takeTableRequest(this.rootEl);
 		if (pending) {
-			this.plugin.pendingFilter = null;
-			this.setFilter({ ...this.filter, ...pending });
+			if (pending.paths) {
+				this.selection = new Set(pending.paths);
+				this.scrollToSelection = true;
+			}
+			this.setFilter({ ...this.filter, ...pending.filter });
 			return;
 		}
 		this.widths = loadWidths(this.config);
@@ -233,7 +234,12 @@ export class PaperTableView extends BasesView implements HoverParent, FilterBarH
 	}
 
 	async runSemanticSearch(query: string): Promise<void> {
-		const hits = await this.plugin.embeddings.search(query, 60);
+		const revision = ++this.searchRevision;
+		const hits = await this.plugin.embeddings.search(query, 60).catch((e) => {
+			if (revision === this.searchRevision && this.rootEl.isConnected) throw e;
+			return [];
+		});
+		if (revision !== this.searchRevision || !this.rootEl.isConnected) return;
 		// Keep hits that are reasonably close to the best one.
 		const best = hits[0]?.score ?? 0;
 		const kept = hits.filter((h, i) => i < 10 || h.score >= best * 0.8);
@@ -244,6 +250,7 @@ export class PaperTableView extends BasesView implements HoverParent, FilterBarH
 	}
 
 	clearSemanticSearch(): void {
+		this.searchRevision++;
 		if (!this.semantic) return;
 		this.semantic = null;
 		this.computeRows();
@@ -352,8 +359,8 @@ export class PaperTableView extends BasesView implements HoverParent, FilterBarH
 				.map((entry) => ({ entry, paper: readPaper(this.app, entry.file, this.settings) }))
 				.filter((row) =>
 					semantic
-						? semantic.has(row.paper.file.path) && matchesFilter(row.paper, { ...this.filter, search: "" })
-						: matchesFilter(row.paper, this.filter),
+						? semantic.has(row.paper.file.path) && matchesFilter(row.paper, { ...this.filter, search: "" }, this.settings)
+						: matchesFilter(row.paper, this.filter, this.settings),
 				);
 			if (rows.length === 0) continue;
 			if (semantic && !sortColumn) {
@@ -379,12 +386,9 @@ export class PaperTableView extends BasesView implements HoverParent, FilterBarH
 		return this.groups.flatMap((g) => g.rows.map((r) => r.paper.file.path));
 	}
 
-	/** Selected files: visible ones in table order first, then selected files hidden by filters. */
+	/** Never include hidden papers in bulk actions, context menus or drags. */
 	private selectedFiles(): TFile[] {
-		const visible = this.visiblePaths().filter((p) => this.selection.has(p));
-		const seen = new Set(visible);
-		const hidden = [...this.selection].filter((p) => !seen.has(p));
-		return [...visible, ...hidden]
+		return this.visiblePaths().filter((p) => this.selection.has(p))
 			.map((p) => this.app.vault.getAbstractFileByPath(p))
 			.filter((f): f is TFile => f instanceof TFile);
 	}
@@ -455,7 +459,13 @@ export class PaperTableView extends BasesView implements HoverParent, FilterBarH
 		el.toggle(this.selection.size > 0);
 		if (this.selection.size === 0) return;
 		const hidden = this.selection.size - this.visiblePaths().filter((p) => this.selection.has(p)).length;
-		el.createSpan({ text: `${this.selection.size} of ${this.total} selected` + (hidden > 0 ? ` · ${hidden} hidden by filters` : "") });
+		el.createSpan({ text: `${this.selection.size} of ${this.total} selected` + (hidden > 0 ? ` · ${hidden} hidden and excluded` : "") });
+		if (hidden) {
+			el.createEl("button", { text: hidden === this.selection.size ? "Clear selection" : "Keep visible only" }).addEventListener("click", () => {
+				this.selection = new Set(this.selectedFiles().map((file) => file.path));
+				this.onSelectionChanged();
+			});
+		}
 	}
 
 	private renderHead(): void {
@@ -479,7 +489,7 @@ export class PaperTableView extends BasesView implements HoverParent, FilterBarH
 			this.onSelectionChanged();
 		});
 
-		if (this.selection.size > 0) {
+		if (selectedVisible > 0) {
 			this.renderSelectionBar(tr);
 			return;
 		}
@@ -527,7 +537,7 @@ export class PaperTableView extends BasesView implements HoverParent, FilterBarH
 		const hidden = this.selection.size - this.visiblePaths().filter((p) => this.selection.has(p)).length;
 		bar.createSpan({
 			cls: "pm-selection-count",
-			text: `${this.selection.size} selected` + (hidden > 0 ? ` (${hidden} hidden by filters)` : ""),
+			text: `${this.selection.size - hidden} selected` + (hidden > 0 ? ` (${hidden} excluded)` : ""),
 		});
 		iconButton(bar, "more-horizontal", "More actions for the selected papers", (evt) => {
 			const files = this.selectedFiles();
@@ -798,7 +808,7 @@ export class PaperTableView extends BasesView implements HoverParent, FilterBarH
 
 	/** The row's menu, or the bulk menu when the row is part of a multi-paper selection. */
 	private menuFor(paper: Paper): Menu {
-		if (this.selection.has(paper.file.path) && this.selection.size > 1) return this.bulkMenu(this.selectedFiles());
+		if (this.selection.has(paper.file.path) && this.selectedFiles().length > 1) return this.bulkMenu(this.selectedFiles());
 		return this.rowMenu(paper);
 	}
 

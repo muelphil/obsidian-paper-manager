@@ -77,7 +77,7 @@ export function buildTools(plugin: PaperManagerPlugin): Tool[] {
 				const words = str(args.query).toLowerCase().split(/\s+/).filter(Boolean);
 				const tag = normalizeTag(str(args.tag)).toLowerCase();
 				const out = papers()
-					.filter((f) => !args.collection || inCollection(f, str(args.collection)))
+					.filter((f) => !args.collection || inCollection(f, str(args.collection), settings()))
 					.map(summary)
 					.filter((p) => !args.status || p.status === str(args.status))
 					.filter((p) => !tag || p.tags.some((t) => t.toLowerCase() === tag))

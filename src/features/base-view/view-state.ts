@@ -7,7 +7,7 @@
 import type { BasesViewConfig } from "obsidian";
 import { inCollection } from "../../core/collections";
 import type { Paper } from "../../core/paper";
-import { emptyFilter, type ViewFilter } from "../../core/settings";
+import { emptyFilter, type PaperManagerSettings, type ViewFilter } from "../../core/settings";
 
 const KEY_TAGS = "pmTags";
 const KEY_STATUSES = "pmStatuses";
@@ -90,8 +90,8 @@ export function sameFilter(a: ViewFilter, b: ViewFilter): boolean {
 	);
 }
 
-export function matchesFilter(paper: Paper, filter: ViewFilter): boolean {
-	if (!inCollection(paper.file, filter.collection)) return false;
+export function matchesFilter(paper: Paper, filter: ViewFilter, settings: PaperManagerSettings): boolean {
+	if (!inCollection(paper.file, filter.collection, settings)) return false;
 	if (filter.statuses.length > 0 && !filter.statuses.includes(paper.status)) return false;
 	if (filter.tags.length > 0) {
 		const tags = new Set(paper.tags.map((t) => t.toLowerCase()));

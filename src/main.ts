@@ -3,7 +3,7 @@
  * feature modules. Each feature lives in src/features/<name>/ and exposes a register function;
  * actions other features need are exposed as run* methods here (no feature imports another).
  */
-import { Events, Notice, Plugin, TFile } from "obsidian";
+import { Events, Notice, Plugin, TFile, type WorkspaceLeaf } from "obsidian";
 import { copyReferences, openSideBySide } from "./core/actions";
 import { EmbeddingIndex } from "./core/embeddings";
 import { JobManager } from "./core/jobs";
@@ -96,8 +96,22 @@ export default class PaperManagerPlugin extends Plugin {
 		fillProperty(this, files);
 	}
 
-	/** Filter that the next opened paper table applies (set by showPapersWithTag). */
-	pendingFilter: Partial<ViewFilter> | null = null;
+	/** Keep first-load requests scoped to the leaf opening the chosen Base. */
+	private pendingTables = new WeakMap<WorkspaceLeaf, { filter: Partial<ViewFilter>; paths?: string[] }>();
+
+	private async openTable(base: TFile, filter: Partial<ViewFilter>, paths?: string[]): Promise<void> {
+		const leaf = this.app.workspace.getLeaf("tab");
+		this.pendingTables.set(leaf, { filter, paths });
+		await leaf.openFile(base);
+	}
+
+	takeTableRequest(root: HTMLElement) {
+		const leaf = this.app.workspace.getLeavesOfType("bases").find((l) => l.view.containerEl.contains(root));
+		if (!leaf) return;
+		const request = this.pendingTables.get(leaf);
+		this.pendingTables.delete(leaf);
+		return request;
+	}
 
 	/**
 	 * Shows the papers with a tag: in an open paper table if there is one, otherwise in the first .base
@@ -108,21 +122,17 @@ export default class PaperManagerPlugin extends Plugin {
 		const open = this.app.workspace.getLeavesOfType("bases").find((l) => l.view.containerEl.querySelector(".pm-view"));
 		if (open) {
 			await this.app.workspace.revealLeaf(open);
-			this.events.trigger("apply-filter", filter);
+			this.events.trigger("apply-filter", filter, open.view.containerEl.querySelector(".pm-view"));
 			return;
 		}
 		const base = await this.findPaperBase();
 		if (base) {
-			this.pendingFilter = filter;
-			await this.app.workspace.getLeaf("tab").openFile(base);
+			await this.openTable(base, filter);
 			return;
 		}
 		const search = (this.app as unknown as { internalPlugins?: { getPluginById(id: string): { instance?: { openGlobalSearch(q: string): void } } | null } }).internalPlugins?.getPluginById("global-search")?.instance;
 		search?.openGlobalSearch(`tag:#${tag}`);
 	}
-
-	/** Selection that the next opened paper table applies (set by selectInTable). */
-	pendingSelection: string[] | null = null;
 
 	/** Opens the paper table without in-view filters and selects the given papers. */
 	async selectInTable(files: TFile[]): Promise<void> {
@@ -131,8 +141,8 @@ export default class PaperManagerPlugin extends Plugin {
 		const open = this.app.workspace.getLeavesOfType("bases").find((l) => l.view.containerEl.querySelector(".pm-view"));
 		if (open) {
 			await this.app.workspace.revealLeaf(open);
-			this.events.trigger("apply-filter", filter);
-			this.events.trigger("select-papers", paths);
+			this.events.trigger("apply-filter", filter, open.view.containerEl.querySelector(".pm-view"));
+			this.events.trigger("select-papers", paths, open.view.containerEl.querySelector(".pm-view"));
 			return;
 		}
 		const base = await this.findPaperBase();
@@ -140,9 +150,7 @@ export default class PaperManagerPlugin extends Plugin {
 			new Notice('No base uses the Papers view yet. Set a base view\'s layout to "Papers" first.');
 			return;
 		}
-		this.pendingFilter = filter;
-		this.pendingSelection = paths;
-		await this.app.workspace.getLeaf("tab").openFile(base);
+		await this.openTable(base, filter, paths);
 	}
 
 	/** The first .base file that contains a Papers view. */
