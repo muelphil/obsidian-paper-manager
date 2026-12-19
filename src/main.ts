@@ -20,7 +20,7 @@ import { openExport } from "./features/export";
 import { findPdfs, registerFindPdf } from "./features/find-pdf";
 import { openImport, type ImportContext } from "./features/import";
 import { registerLinkSuggest } from "./features/link-suggest";
-import { fillProperty, registerLlmTools, rewriteSection, suggestTags } from "./features/llm-tools";
+import { addSection, fillProperty, registerLlmTools, rewriteSection, suggestTags } from "./features/llm-tools";
 import { registerMcp, type McpServer } from "./features/mcp";
 import { registerNoteBar } from "./features/note-bar";
 import { registerOpenCursor } from "./features/open-cursor";
@@ -151,6 +151,10 @@ export default class PaperManagerPlugin extends Plugin {
 			if ((await this.app.vault.cachedRead(file)).includes("paper-manager-table")) return file;
 		}
 		return null;
+	}
+
+	runAddSection(file: TFile): void {
+		addSection(this, file);
 	}
 
 	runRewriteSection(file: TFile): void {

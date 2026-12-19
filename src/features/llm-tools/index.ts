@@ -6,8 +6,7 @@
  * - Fill a property: for many papers at once, the model answers a question per paper (e.g.
  *   "Which datasets are used?") and the answer is written to a property — useful for comparison
  *   columns in the paper table.
- * - Rewrite a section: regenerates one section of a paper note with an instruction, shown for
- *   review before it replaces the section.
+ * - Add or rewrite a section: generates a draft for review before changing the note.
  */
 import { editFrontmatter } from "../../core/frontmatter";
 import { requireModel as requireAiModel } from "../../core/ai-gate";
@@ -257,7 +256,7 @@ export function fillProperty(plugin: PaperManagerPlugin, files: TFile[]): void {
 	new FillPropertyModal(plugin, files).open();
 }
 
-// ---- Rewrite a section -------------------------------------------------------------------------
+// ---- Add or rewrite a section ------------------------------------------------------------------
 
 interface Section {
 	heading: string;
@@ -294,26 +293,56 @@ class SectionPicker extends FuzzySuggestModal<Section> {
 	}
 }
 
-class RewriteModal extends Modal {
+class SectionModal extends Modal {
 	private instruction = "Rewrite this section more precisely and completely, staying faithful to the paper.";
 	private renderer = new Component();
+	private title = "Example";
+	private after = -1;
+	private original = "";
 
 	constructor(
 		private plugin: PaperManagerPlugin,
 		private file: TFile,
-		private section: Section,
+		private section?: Section,
 	) {
 		super(plugin.app);
-		this.modalEl.addClass("pm-import-modal");
+		if (!section) this.instruction = "Use concrete examples from the paper to explain what the method does and how it works. Walk through the input, the steps and the outcome. Include only details supported by the paper.";
+		this.modalEl.addClass("pm-import-modal", "pm-section-editor");
 	}
 
 	onOpen(): void {
 		this.renderer.load();
-		this.setTitle(`Rewrite "${this.section.heading}"`);
-		new Setting(this.contentEl).setName("Instruction").addTextArea((t) => {
+		this.edit();
+	}
+
+	private edit(error?: string): void {
+		this.contentEl.empty();
+		this.setTitle(this.section ? `Rewrite "${this.section.heading}"` : "Add a section");
+		if (error) this.contentEl.createDiv({ cls: "pm-import-hint", text: error });
+		if (!this.section) {
+			new Setting(this.contentEl).setName("Heading").setDesc("Added as a level 2 heading (##).").addText((t) => {
+				t.setValue(this.title).onChange((value) => (this.title = value));
+				t.inputEl.select();
+			});
+			const headings = this.app.metadataCache.getFileCache(this.file)?.headings ?? [];
+			new Setting(this.contentEl).setName("Insert").addDropdown((d) => {
+				d.addOption("-1", "At the end of the note");
+				for (const h of headings) {
+					if (h.level === 2) d.addOption(String(h.position.start.line), `After ${h.heading}`);
+				}
+				d.setValue(String(this.after)).onChange((value) => (this.after = Number(value)));
+			});
+			const paper = readPaper(this.app, this.file, this.plugin.settings);
+			this.contentEl.createDiv({
+				cls: "pm-import-hint",
+				text: resolvePdf(this.app, paper)
+					? "The model uses the linked PDF and note. Review the draft before adding it."
+					: "No PDF is available. The model can only use the note and its metadata. Review the draft before adding it.",
+			});
+		}
+		new Setting(this.contentEl).setClass("pm-section-instruction").setName("Instruction").addTextArea((t) => {
 			t.setValue(this.instruction).onChange((v) => (this.instruction = v));
-			t.inputEl.rows = 3;
-			t.inputEl.addClass("pm-settings-wide");
+			t.inputEl.rows = 4;
 		});
 		new Setting(this.contentEl).addButton((b) => b.setButtonText("Generate").setCta().onClick(() => void this.generate()));
 	}
@@ -327,27 +356,44 @@ class RewriteModal extends Modal {
 		const { app } = this.plugin;
 		const target = taskModel(this.plugin.settings);
 		if (!target) return;
-		const lines = (await app.vault.read(this.file)).split("\n");
-		const current = lines.slice(this.section.start, this.section.end).join("\n");
+		const heading = this.title.replace(/^\s*#+\s*/, "").trim();
+		if (!this.section && !heading) {
+			new Notice("Enter a heading.");
+			return;
+		}
 		this.contentEl.empty();
 		this.contentEl.createDiv({ cls: "pm-import-wait", text: `Waiting for ${target.model}…` });
 		try {
+			const source = await app.vault.read(this.file);
+			const current = this.section
+				? source.split("\n").slice(this.section.start, this.section.end).join("\n")
+				: "";
+			if (!this.section) {
+				const sections = sectionsOf(app, this.file, source.split("\n").length);
+				if (sections.some((s) => s.level === 2 && s.heading.toLowerCase() === heading.toLowerCase())) {
+					this.edit("That section already exists. Choose another heading or use Rewrite a section.");
+					return;
+				}
+				this.original = source;
+			}
 			const answer = await chat(app, target.endpoint, target.model, [
 				{
 					role: "system",
-					content:
-						"You edit one section of a researcher's markdown notes on a scientific paper. Answer with the complete new section only, starting with the same heading line, in markdown, no code fence. Stay faithful to the paper; never invent numbers.",
+					content: this.section
+						? "You edit one section of a researcher's markdown notes on a scientific paper. Answer with the complete new section only, starting with the same heading line, in markdown, no code fence. Stay faithful to the paper; never invent numbers."
+						: "Draft one new section of a paper note. Return only the Markdown body without a heading, frontmatter or wrapping code fence. Use the supplied sources. Never invent examples, numbers or details. If evidence is insufficient, say what is missing.",
 				},
 				{
 					role: "user",
-					content: `Instruction: ${this.instruction}\n\nCurrent section:\n${current}\n\n${await paperContext(app, this.plugin, this.file, true)}`,
+					content: `Instruction: ${this.instruction}\n\n${this.section ? "Current section:\n" + current : "New heading: " + heading}\n\n${await paperContext(app, this.plugin, this.file, true)}`,
 				},
 			], { reasoning: this.plugin.settings.llm.taskReasoning });
 			const text = answer.trim().replace(/^```(?:markdown|md)?\n([\s\S]*)\n```$/, "$1").trim();
-			this.review(text);
+			const body = this.section ? text : text.replace(/^#{1,2}[ \t]+[^\n]*\n?/, "").trim();
+			if (!body) throw new Error("The model returned an empty section.");
+			this.review(this.section ? body : `## ${heading}\n\n${body}`);
 		} catch (e) {
-			this.contentEl.empty();
-			this.contentEl.createDiv({ cls: "pm-import-hint", text: `Failed: ${e instanceof Error ? e.message : String(e)}` });
+			this.edit(`Failed: ${e instanceof Error ? e.message : String(e)}`);
 		}
 	}
 
@@ -357,12 +403,24 @@ class RewriteModal extends Modal {
 		void MarkdownRenderer.render(this.app, text, preview, this.file.path, this.renderer);
 		new Setting(this.contentEl)
 			.addButton((b) => b.setButtonText("Discard").onClick(() => this.close()))
+			.addButton((b) => b.setButtonText("Edit instruction").onClick(() => this.edit()))
 			.addButton((b) => b.setButtonText("Try again").onClick(() => void this.generate()))
 			.addButton((b) =>
 				b
-					.setButtonText("Replace section")
+					.setButtonText(this.section ? "Replace section" : "Add section")
 					.setCta()
 					.onClick(async () => {
+						if (!this.section) {
+							b.setDisabled(true);
+							try {
+								await this.insert(text);
+								this.close();
+							} catch (e) {
+								this.after = -1;
+								this.edit(e instanceof Error ? e.message : String(e));
+							}
+							return;
+						}
 						const { start, end, heading } = this.section;
 						await this.app.vault.process(this.file, (data) => {
 							const lines = data.split("\n");
@@ -375,6 +433,25 @@ class RewriteModal extends Modal {
 					}),
 			);
 	}
+
+	private async insert(text: string): Promise<void> {
+		await this.app.vault.process(this.file, (data) => {
+			if (data !== this.original) throw new Error("The note changed. Check the insertion point and generate again.");
+			const eol = data.includes("\r\n") ? "\r\n" : "\n";
+			const lines = data.split(eol);
+			const section = sectionsOf(this.app, this.file, lines.length).find((s) => s.start === this.after && s.level === 2);
+			if (this.after !== -1 && !section) throw new Error("The selected heading changed. Choose where to insert the section again.");
+			const end = section?.end ?? lines.length;
+			const before = lines.slice(0, end).join(eol);
+			const after = lines.slice(end).join(eol);
+			const gap = !before || before.endsWith(eol + eol) ? "" : before.endsWith(eol) ? eol : eol + eol;
+			return before + gap + text.replace(/\r?\n/g, eol) + eol + (after ? eol + after : "");
+		});
+	}
+}
+
+export function addSection(plugin: PaperManagerPlugin, file: TFile): void {
+	if (requireModel(plugin)) new SectionModal(plugin, file).open();
 }
 
 export async function rewriteSection(plugin: PaperManagerPlugin, file: TFile): Promise<void> {
@@ -385,7 +462,7 @@ export async function rewriteSection(plugin: PaperManagerPlugin, file: TFile): P
 		new Notice("This note has no headings to rewrite.");
 		return;
 	}
-	new SectionPicker(plugin.app, sections, (s) => new RewriteModal(plugin, file, s).open()).open();
+	new SectionPicker(plugin.app, sections, (s) => new SectionModal(plugin, file, s).open()).open();
 }
 
 export function registerLlmTools(plugin: PaperManagerPlugin): void {
@@ -411,6 +488,16 @@ export function registerLlmTools(plugin: PaperManagerPlugin): void {
 			const file = activePaper();
 			if (!file) return false;
 			if (!checking) fillProperty(plugin, [file]);
+			return true;
+		},
+	});
+	plugin.addCommand({
+		id: "add-section",
+		name: "Add a section to the current paper note (LLM)",
+		checkCallback: (checking) => {
+			const file = activePaper();
+			if (!file) return false;
+			if (!checking) addSection(plugin, file);
 			return true;
 		},
 	});

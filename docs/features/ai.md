@@ -24,6 +24,23 @@ menu entries are dimmed; clicking one explains what is missing and opens the AI 
 - **After summarizing**, the paper can get a status (*Status after summarizing*).
 - Several papers are summarized at once (the *at once* setting of the summarizer model).
 
+## Add a section
+
+Open a paper note and choose **⋯ → Add a section (LLM)** or run **Add a section to the current
+paper note (LLM)**. This works even if the note has no headings.
+
+1. Keep **Example** for a worked example from the paper or enter your own heading. The plugin
+   adds the Markdown `##` prefix.
+2. Choose the end of the note or a level 2 section to insert after. Any subsections stay together.
+3. Edit the instruction and choose **Generate**. For example, ask the model to trace one example
+   from the input through each step to the reported result.
+4. Review the draft against the paper. **Edit instruction**, **Try again** and **Discard** leave the
+   note unchanged. Choose **Add section** to insert the draft. If the note changes during the review,
+   check the insertion point and generate again.
+
+Both section tools use the model for other tasks, the note context and text from the linked PDF
+when available. Without a PDF, only the note and its metadata are available to the model.
+
 ## Rewrite a section
 
 Use **Rewrite a section (LLM)** to ask for a new draft of one part of a paper note. For example,

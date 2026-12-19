@@ -28,5 +28,6 @@ These work in an open paper note.
 | Find PDF and complete metadata of the current paper | Looks the paper up again |
 | Suggest tags for the current paper (LLM) | [Tag suggestions](../features/ai.md#other-tasks) |
 | Fill a property of the current paper (LLM) | Fills one property |
+| [Add a section to the current paper note (LLM)](../features/ai.md#add-a-section) | Drafts a new level 2 section for review and insertion |
 | [Rewrite a section of the current paper note (LLM)](../features/ai.md#rewrite-a-section) | Drafts a replacement for a heading and its subsections for you to review |
 | Delete the current paper (note and PDF) | [Delete with a summary of what goes](../features/paper-notes.md#deleting-a-paper) |

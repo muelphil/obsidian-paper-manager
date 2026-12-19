@@ -36,7 +36,7 @@ Each model picker has two more choices next to it:
 
 | Picker | Used for | Defaults |
 |---|---|---|
-| **Model for other tasks** | finding papers in notes, tags, properties, rewriting sections. Empty = the summarizer model | reasoning off (fastest), 3 at once (parts of a long note) |
+| **Model for other tasks** | finding papers in notes, tags, properties, adding and rewriting sections. Empty = the summarizer model | reasoning off (fastest), 3 at once (parts of a long note) |
 | **Summarizer → Model** | paper summaries | model default, 2 papers at once |
 
 Further summarizer settings: *Instructions*, *Status after summarizing*, *Paper text limit* (characters
@@ -54,6 +54,7 @@ Embedding and reranker models come from the same endpoints. See [Semantic search
 
 ## What is sent
 
-Only the text a task needs: for a summary, the paper's text; for tags or properties, the paper's metadata
-and note; for finding papers, the note. It goes only to the endpoint of the model you chose. See
+Summaries use paper text. Tag and property suggestions use metadata and note content. Finding papers
+uses the source note. Adding or rewriting sections uses your instruction, note context and available
+PDF text. Requests go to the endpoint of the model you chose. See
 [Network use and privacy](../reference/privacy.md).

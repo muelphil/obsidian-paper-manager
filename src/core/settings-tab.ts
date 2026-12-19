@@ -696,7 +696,6 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 		const choices = modelChoices(settings);
 		const taskSetting = new Setting(containerEl)
 			.setName("Model for other tasks")
-			.setDesc("Used to find papers in notes, suggest tags, fill properties and rewrite sections. Empty = the summarizer model.")
 			.addDropdown((d) => {
 				d.addOption("", "— same as summarizer —");
 				for (const [ref, label] of choices) d.addOption(ref, label);
@@ -709,7 +708,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 				});
 			});
 		taskSetting.setDesc(
-			"Used to find papers in notes, suggest tags, fill properties and rewrite sections. Empty = the summarizer model. Reasoning off is fastest; requests at once applies to the parts of a long note.",
+			"Used to find papers in notes, suggest tags, fill properties and add or rewrite sections. Defaults to the summarizer model. Parallel requests apply to parts of a long note.",
 		);
 		addRunOptions(
 			taskSetting,

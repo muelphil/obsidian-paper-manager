@@ -55,6 +55,10 @@ export function addPaperActions(menu: Menu, plugin: PaperManagerPlugin, files: T
 	menu.addItem((item) => item.setTitle(counted("Set a property…", n)).setIcon("pencil").onClick(() => new SetPropertyModal(plugin.app, files).open()));
 	if (n === 1 && options.noteOpen) {
 		menu.addItem((item) => {
+			item.setTitle("Add a section (LLM)").setIcon("list-plus").onClick(() => plugin.runAddSection(files[0]));
+			markAiItem(item, plugin, "task");
+		});
+		menu.addItem((item) => {
 			item.setTitle("Rewrite a section (LLM)").setIcon("pencil-line").onClick(() => plugin.runRewriteSection(files[0]));
 			markAiItem(item, plugin, "task");
 		});

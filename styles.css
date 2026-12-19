@@ -821,6 +821,21 @@ textarea.pm-export-output {
 
 /* ---------- Settings tabs ---------- */
 
+.pm-section-editor .pm-section-instruction {
+	display: block;
+}
+.pm-section-instruction textarea {
+	width: 100%;
+	resize: vertical;
+	margin-top: 8px;
+}
+.pm-section-editor .setting-item-control {
+	flex-wrap: wrap;
+	min-width: 0;
+}
+.pm-section-editor :is(select, input) {
+	max-width: min(320px, 45vw);
+}
 .pm-settings-tabs .setting-items {
 	display: contents;
 }

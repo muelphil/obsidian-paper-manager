@@ -38,7 +38,7 @@ metadata is read).
 ## Only when you configure them
 
 - **LLM endpoints** ([AI models](../configuration/ai-models.md)): your own endpoints, for summaries, tags,
-  properties, rewriting, finding papers in notes, semantic search and reranking. The paper or note text a
+  properties, adding and rewriting sections, finding papers in notes, semantic search and reranking. The paper or note text a
   task needs is sent to the endpoint you chose. Keys are kept in Obsidian's secret storage.
 - **Institutional access proxy** ([Institutional access](../configuration/institutional-access.md)): only
   when you click *Open with institutional access*; pages open through your library's proxy, where you sign

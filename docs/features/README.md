@@ -12,7 +12,7 @@
 | **Writing** | `@@` paper search, Pandoc citations | [Links and citations](links-and-citations.md) |
 | | Checklists whose checkboxes follow the paper status | [Reading checklists](checklists.md) |
 | | Citekeys, BibTeX files, export templates | [BibTeX and export](bibtex-and-export.md) |
-| **AI (optional)** | Summaries, tags, properties, rewriting | [AI features](ai.md) |
+| **AI (optional)** | Summaries, tags, properties, adding and rewriting sections | [AI features](ai.md) |
 | | Search by meaning, reranking | [Semantic search](semantic-search.md) |
 | | Let AI assistants work with your library | [MCP server](mcp.md) |
 
