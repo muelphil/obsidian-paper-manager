@@ -25,4 +25,7 @@ The [import dialog](import.md) opens at the check step with the new papers selec
 every mention becomes a link such as `**[[note|Wallat et al. (2025)]]**`. How links are placed in
 checklists follows the [checklist settings](checklists.md).
 
-Run it again after adding more mentions: lines that already link to a paper are skipped.
+The Check step shows the source line and proposed link for each matching phrase. Repeated mentions
+can link to the same paper. Existing links, properties and code examples stay untouched. Other mentions
+on the same line are still checked. If the note changes during the import, run the command again
+to review the updated positions.

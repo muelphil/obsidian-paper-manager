@@ -63,6 +63,13 @@ export interface PaperSource {
 
 export type CandidateState = "new" | "exists" | "uncertain" | "notfound" | "error";
 
+/** One unlinked mention in the source snapshot. */
+export interface Occurrence {
+	line: number;
+	offset: number;
+	text: string;
+}
+
 /** One row of the preview table (step 2). */
 export interface Candidate {
 	/** What the user provided: a link, an id or a title. */
@@ -76,6 +83,7 @@ export interface Candidate {
 	selected: boolean;
 	/** Text in a source note that gets linked to the paper's note after the import. */
 	anchor?: string;
+	occurrences?: Occurrence[];
 	/** A PDF the user dropped onto the row; used instead of downloading one. */
 	localPdf?: LocalPdf;
 	/** The user chose the arXiv preprint's PDF because the published one is not openly available. */
@@ -95,6 +103,7 @@ export interface ImportOptions {
 export interface ImportResult {
 	input: string;
 	anchor?: string;
+	occurrences?: Occurrence[];
 	file: TFile;
 	created: boolean;
 }

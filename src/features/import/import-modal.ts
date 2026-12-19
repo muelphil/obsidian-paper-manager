@@ -11,7 +11,7 @@ import { attachPdf } from "../../core/attach-pdf";
 import { hasLibraryProxy, viaLibrary } from "../../core/library-proxy";
 import { Job, type ItemState } from "../../core/jobs";
 import { readPaper, resolvePdf } from "../../core/paper";
-import { paperFolderOf, renderCollectionChooser } from "../../core/collections";
+import { listCollections, paperFolderOf, renderCollectionChooser } from "../../core/collections";
 import type PaperManagerPlugin from "../../main";
 import { extractCitationLines, extractReferences, extractTitles } from "./parse";
 import { LibraryIndex, resolveBibtex, resolveCitations, resolveReferences, resolveTitles } from "./resolve";
@@ -43,6 +43,7 @@ export class ImportSession {
 	text = "";
 	mode: ImportMode;
 	collection: string;
+	useDefault: boolean;
 	/** Dialog title, e.g. "Import papers from <note>". */
 	title = "Import papers";
 	/** Runs once when the import job finished, with every input mapped to its note. */
@@ -68,7 +69,8 @@ export class ImportSession {
 			this.candidates = defaults.candidates;
 			this.step = 2;
 		}
-		this.collection = s.noteFolder || defaults.folder || "";
+		this.collection = defaults.folder || s.noteFolder || listCollections(plugin.app, plugin.settings)[0] || "";
+		this.useDefault = !defaults.folder && !!s.noteFolder;
 	}
 }
 
@@ -194,14 +196,24 @@ export class ImportModal extends Modal {
 		window.setTimeout(() => area.focus(), 0);
 	}
 
+	private destination(): string {
+		const { collection, useDefault } = this.session;
+		return !collection || useDefault ? collection : paperFolderOf(this.app, collection, this.plugin.settings);
+	}
+
 	private collectionChooser(): void {
 		const row = new Setting(this.contentEl).setName("Collection");
 		const chooser = row.controlEl.createDiv("pm-collections");
 		const choose = (path: string) => {
 			this.session.collection = path;
+			this.session.useDefault = false;
+			if (this.session.step === 2) {
+				this.render();
+				return;
+			}
 			renderCollectionChooser(chooser, this.plugin, path, choose);
 		};
-		choose(this.session.collection);
+		renderCollectionChooser(chooser, this.plugin, this.session.collection, choose);
 	}
 
 	private async lookup(): Promise<void> {
@@ -260,7 +272,7 @@ export class ImportModal extends Modal {
 		const hint = this.contentEl.createDiv("pm-import-hint pm-import-hint-row");
 		hint.createSpan({ text: parts.join(" · ") || "No matches" });
 		const withAbstract = s.candidates.filter((c) => abstractOf(c));
-		const toggleAll = hint.createEl("a", { cls: "pm-inline-action" });
+		const toggleAll = hint.createEl("button", { cls: "pm-inline-action" });
 
 		const table = this.contentEl.createDiv("pm-import-table-wrap").createEl("table", { cls: "pm-import-table" });
 		const head = table.createEl("thead").createEl("tr");
@@ -284,6 +296,7 @@ export class ImportModal extends Modal {
 		const drawToggleAll = () => {
 			const allOpen = withAbstract.length > 0 && withAbstract.every((c) => this.openAbstracts.has(c));
 			toggleAll.setText(allOpen ? "Hide all abstracts" : "Show all abstracts");
+			toggleAll.setAttr("aria-expanded", String(allOpen));
 			toggleAll.toggle(withAbstract.length > 0);
 		};
 		toggleAll.addEventListener("click", () => {
@@ -293,7 +306,8 @@ export class ImportModal extends Modal {
 		});
 
 		let importButton!: HTMLButtonElement;
-		const toLink = s.onFinished ? s.candidates.filter((c) => c.existing && c.anchor).length : 0;
+		const summary = this.contentEl.createDiv({ cls: "pm-import-hint", attr: { "aria-live": "polite" } });
+		const toLink = s.onFinished ? s.candidates.reduce((n, c) => n + (c.existing && c.anchor ? c.occurrences?.length ?? 1 : 0), 0) : 0;
 		const syncSelection = () => {
 			const selectable = rowBoxes.filter(({ box }) => !box.disabled);
 			const selected = selectable.filter(({ c }) => c.selected);
@@ -307,6 +321,11 @@ export class ImportModal extends Modal {
 				n ? `Import ${n} paper${n === 1 ? "" : "s"}` : "",
 				toLink ? `${n ? "link" : "Link"} ${toLink} in the note` : "",
 			].filter(Boolean);
+			summary.setText([
+				n ? `New notes in ${this.destination() || "a collection you choose"}` : "",
+				actions.length && missing ? `Optional next step: add ${missing} missing PDF${missing === 1 ? "" : "s"} for existing papers` : "",
+			].filter(Boolean).join(" · "));
+			summary.toggle(!!summary.textContent);
 			if (!actions.length && missing) actions.push(`Add ${missing} missing PDF${missing === 1 ? "" : "s"}`);
 			importButton.disabled = actions.length === 0;
 			importButton.toggleClass("mod-cta", !importButton.disabled);
@@ -340,6 +359,9 @@ export class ImportModal extends Modal {
 				const authors = c.meta.authors.slice(0, 3).join(", ") + (c.meta.authors.length > 3 ? " et al." : "");
 				paper.createDiv({ cls: "pm-import-sub", text: [authors, year, c.meta.venue].filter(Boolean).join(" · ") });
 			}
+			if (c.meta && c.occurrences?.length) {
+				paper.createDiv({ cls: "pm-import-sub", text: c.occurrences.map((o) => `Line ${o.line + 1}: ${o.text} → ${c.meta?.title}`).join(" · ") });
+			}
 			if (c.meta && c.message && c.message !== "already in the vault") paper.createDiv({ cls: "pm-import-sub pm-import-message", text: c.message });
 			tr.createEl("td", { cls: "pm-import-source", text: c.meta?.provider ?? "" });
 			const status = tr.createEl("td", { cls: "pm-import-status" });
@@ -357,7 +379,7 @@ export class ImportModal extends Modal {
 				if (c.meta) expandCell.createSpan({ cls: "pm-import-expand is-empty", attr: { "aria-label": "No abstract available" } });
 				continue;
 			}
-			const button = expandCell.createSpan({ cls: "pm-import-expand clickable-icon" });
+			const button = expandCell.createEl("button", { cls: "pm-import-expand clickable-icon" });
 			// Full-width row below the paper, across all columns.
 			const detail = body.createEl("tr", { cls: "pm-import-abstract-row" });
 			detail.createEl("td", { attr: { colspan: "5" } }).createDiv({ cls: "pm-import-abstract", text: abstract });
@@ -367,6 +389,7 @@ export class ImportModal extends Modal {
 				detail.toggle(open);
 				tr.toggleClass("is-open", open);
 				setIcon(button, open ? "chevron-up" : "chevron-down");
+				button.setAttr("aria-expanded", String(open));
 				button.setAttr("aria-label", open ? "Hide abstract" : "Show abstract");
 			};
 			set(this.openAbstracts.has(c));
@@ -467,19 +490,19 @@ export class ImportModal extends Modal {
 			return;
 		}
 		const selected = s.candidates.filter((c) => c.selected && importable(c) && !c.existing);
-		if (!selected.length && !s.candidates.some((c) => c.existing && c.anchor && s.onFinished)) {
+		if (!selected.length && !s.candidates.some((c) => c.existing && c.anchor && c.occurrences?.length !== 0 && s.onFinished)) {
 			s.pdfPapers = this.withoutPdf();
 			if (s.pdfPapers.length) s.step = 4;
 			this.render();
 			return;
 		}
 		const settings = this.plugin.settings;
-		const noteFolder = !s.collection || s.collection === settings.import.noteFolder ? s.collection : paperFolderOf(this.app, s.collection, settings);
+		const noteFolder = this.destination();
 		const writer = new PaperWriter(this.app, this.plugin.settings);
 		s.results = [];
 		for (const c of s.candidates) {
 			if (c.existing instanceof TFile && (c.selected || s.onFinished)) {
-				s.results.push({ input: c.input, anchor: c.anchor, file: c.existing, created: false });
+				s.results.push({ input: c.input, anchor: c.anchor, occurrences: c.occurrences, file: c.existing, created: false });
 			}
 		}
 
@@ -498,7 +521,7 @@ export class ImportModal extends Modal {
 					c.localPdf,
 					arxivId ? `arXiv ${arxivId}` : undefined,
 				);
-				s.results.push({ input: c.input, anchor: c.anchor, file: result.file, created: result.created });
+				s.results.push({ input: c.input, anchor: c.anchor, occurrences: c.occurrences, file: result.file, created: result.created });
 				s.itemResults[i] = result;
 				return { state: result.created ? "done" : "skipped", message: result.message };
 			},
@@ -710,7 +733,7 @@ export class ImportModal extends Modal {
 				if (dropped) await attachPdf(this.app, this.plugin.settings, file, dropped);
 			};
 			td.addEventListener("click", (evt) => {
-				if ((evt.target as HTMLElement).closest("a")) return;
+				if (this.existingPdf(file) || (evt.target as HTMLElement).closest("a")) return;
 				const input = createEl("input", { type: "file", attr: { accept: "application/pdf,.pdf" } });
 				input.addEventListener("change", () => void attach(input.files?.[0]));
 				input.click();

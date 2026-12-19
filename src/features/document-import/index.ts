@@ -2,44 +2,58 @@
  * Import papers mentioned in a note (e.g. a deep-research report or a reading checklist) and link
  * the mentions to the paper notes afterwards.
  *
- * 1. Lines that already link to a paper note are skipped, so the command can be run again after
- *    adding more papers to the note.
+ * 1. Mask code, properties and existing links without changing source offsets.
  * 2. Mentions are found by the task LLM if one is configured, otherwise by a heuristic
  *    (links/ids, quoted titles, bold labels).
  * 3. The mentions are resolved and shown in the import dialog (step "Check").
  * 4. After the import, each mention's anchor text becomes the display text of a link to its note:
  *    "**Wallat et al. (2025)**" -> "**[[Correctness is not … (2412.18004v1)|Wallat et al. (2025)]]**".
  */
-import { App, MarkdownView, Notice, TFile, getLinkpath } from "obsidian";
+import { App, MarkdownView, Notice, TFile } from "obsidian";
+import { maskCode, protectedLines } from "../../core/markdown-lines";
 import { chatJson, taskModel, type ChatOptions } from "../../core/llm";
 import { Job } from "../../core/jobs";
 import { JobModal } from "../../core/job-modal";
-import { isPaper, lastName, readPaper, shortcut } from "../../core/paper";
+import { isPaper, readPaper, shortcut } from "../../core/paper";
 import type PaperManagerPlugin from "../../main";
 import { extractReferences } from "../import/parse";
 import { LocalLibrary } from "../import/local-match";
 import { LibraryIndex, resolveMentions, type Mention } from "../import/resolve";
 import { applyApiKeys } from "../import/sources/keys";
-import { emptyMetadata, type Candidate, type ImportResult } from "../import/types";
+import { emptyMetadata, type Candidate, type ImportResult, type Occurrence } from "../import/types";
 import { mapLimit } from "../../core/http";
 
 interface NumberedLine {
 	n: number;
+	external: Map<number, { start: number; markdown: string }>;
 	text: string;
 }
 
-/** Lines that do not yet link to a paper note. */
-function unlinkedLines(app: App, plugin: PaperManagerPlugin, file: TFile, content: string): NumberedLine[] {
-	const lines = content.split("\n");
-	const linkedLines = new Set<number>();
-	for (const link of app.metadataCache.getFileCache(file)?.links ?? []) {
-		const dest = app.metadataCache.getFirstLinkpathDest(getLinkpath(link.link), file.path);
-		if (dest && isPaper(app, dest, plugin.settings)) linkedLines.add(link.position.start.line);
+/** Preserve positions so the preview and write use the same unlinked spans. */
+function unlinkedLines(app: App, file: TFile, content: string): NumberedLine[] {
+	const excluded = protectedLines(content);
+	const cache = app.metadataCache.getFileCache(file);
+	const refs = [...(cache?.links ?? []), ...(cache?.embeds ?? [])];
+	const characters = content.split("");
+	for (const { position, original } of refs) {
+		const start = position.start.offset;
+		const end = position.end.offset;
+		if (content.slice(start, end) !== original || /\]\(https?:\/\//i.test(original)) continue;
+		for (let i = start; i < end; i++) if (characters[i] !== "\n") characters[i] = " ";
 	}
-	const fmEnd = app.metadataCache.getFileCache(file)?.frontmatterPosition?.end.line ?? -1;
-	return lines
-		.map((text, n) => ({ n, text }))
-		.filter((l) => l.n > fmEnd && !linkedLines.has(l.n) && l.text.trim().length > 0);
+	const links = /!?(?:\[\[[^\]]+\]\]|\[[^\]]*\]\((?:[^()]|\([^)]*\))*\))/g;
+	return characters.join("").split("\n").map((line, n) => {
+		const external: NumberedLine["external"] = new Map();
+		const text = excluded.has(n) ? "" : maskCode(line).replace(links, (markdown: string, start: number) => {
+			// A publisher URL is still useful for lookup. Keep its surrounding Markdown intact.
+			const url = /\]\((https?:\/\/[^\s]+)\)$/i.exec(markdown)?.[1];
+			if (!url) return " ".repeat(markdown.length);
+			const prefix = markdown.lastIndexOf(url);
+			external.set(start + prefix, { start, markdown });
+			return " ".repeat(prefix) + url + " ";
+		});
+		return { n, text, external };
+	}).filter(({ text }) => text.trim());
 }
 
 /** "Wallat et al. (2025, ICTIR)" / "Smith and Lee 2024" → first author and year. */
@@ -51,19 +65,19 @@ function authorYear(text: string): { firstAuthor?: string; year?: string } {
 /** Without an LLM: identifiers, quoted titles and bold author-year labels. */
 function heuristicMentions(lines: NumberedLine[]): Mention[] {
 	const mentions: Mention[] = [];
-	for (const { text } of lines) {
+	for (const { text, n } of lines) {
 		const refs = extractReferences(text);
-		const quoted = /[“"]([^”"]{12,250}?)[.,]?[”"]/.exec(text)?.[1]?.trim();
-		const bold = /\*\*([^*]{3,120})\*\*/.exec(text)?.[1]?.trim();
-		const ay = authorYear(bold ?? text);
-		if (refs.length > 0) {
-			// Prefer linking the bold label if there is one; otherwise the link itself gets a link appended.
-			mentions.push({ anchor: bold ?? refs[0].original, identifier: refs[0].original, title: quoted, citation: text, ...ay, searchable: true });
-		} else if (quoted) {
-			mentions.push({ anchor: bold ?? quoted, title: quoted, citation: text, ...ay, searchable: true });
-		} else if (bold && ay.firstAuthor) {
-			// Only an author-year label: can be matched in the library, not searched online.
-			mentions.push({ anchor: bold, citation: text, ...ay, searchable: false });
+		const titles = [...text.matchAll(/[“"]([^”"]{12,250}?)[.,]?[”"]/g)].map((m) => m[1].trim());
+		const labels = [...text.matchAll(/\*\*([^*]{3,120})\*\*/g)].map((m) => m[1].trim());
+		const count = Math.max(refs.length, titles.length, labels.length);
+		for (let i = 0; i < count; i++) {
+			const identifier = refs[i]?.original;
+			const title = titles[i];
+			const bold = labels[i] || undefined;
+			const ay = authorYear(bold ?? (count === 1 ? text : ""));
+			const anchor = bold ?? title ?? identifier;
+			if (!anchor || (!identifier && !title && !ay.firstAuthor)) continue;
+			mentions.push({ line: n, anchor, identifier, title, citation: text, ...ay, searchable: !!(identifier || title) });
 		}
 	}
 	return mentions;
@@ -110,7 +124,7 @@ const EXTRACT_SCHEMA = {
 const EXTRACT_INSTRUCTIONS = `You extract mentions of specific scientific papers from a researcher's note.
 The note is given line by line as "<line number>: <text>".
 
-Answer with JSON: {"papers": [[line, anchor, title, first_author, year, identifier], ...]} — one list per specific paper mentioned (not general topics; not datasets or tools without a paper), each paper once (its first mention). Use null for anything the note does not state:
+Answer with JSON: {"papers": [[line, anchor, title, first_author, year, identifier], ...]} — one list per specific paper mentioned (not general topics; not datasets or tools without a paper), include each line where the paper is mentioned. Use null for anything the note does not state:
 - line: the line number of the mention.
 - anchor: null if the link text should simply be the title. Otherwise a short substring copied EXACTLY from that line that names the paper, e.g. an author-year label such as "Wallat et al. (2025, ICTIR)". No markdown symbols (** or *) at the ends.
 - title: the paper's title as stated in the note; null if not given. Do not guess titles.
@@ -174,9 +188,10 @@ async function llmMentions(plugin: PaperManagerPlugin, chunk: NumberedLine[], ll
 		const line = byNumber.get(p.line);
 		let anchor = (p.anchor ?? "").replace(/^[*_\s]+|[*_\s]+$/g, "");
 		// Only keep anchors that really occur in the line, otherwise the link cannot be placed.
-		if (!line || !anchor || !line.includes(anchor)) anchor = p.title && line?.includes(p.title) ? p.title : "";
+		if (!line || !anchor || !line.includes(anchor)) anchor = [p.title, p.identifier].find((s) => s && line?.includes(s)) ?? "";
 		if (!p.title && !p.identifier && !p.first_author) continue;
 		mentions.push({
+			line: p.line,
 			anchor,
 			title: p.title || undefined,
 			identifier: p.identifier || undefined,
@@ -239,108 +254,71 @@ async function resolveFromLibraryFirst(
 		return c;
 	});
 }
-/** True if position i of the line lies inside [[…]] or [..](..). */
-function insideLink(line: string, i: number): boolean {
-	const before = line.slice(0, i);
-	if (before.lastIndexOf("[[") > before.lastIndexOf("]]")) return true;
-	const md = before.lastIndexOf("](");
-	return md >= 0 && before.lastIndexOf(")") < md;
-}
-
-/** "- [ ] " (also nested, quoted, numbered): the part before the task text. */
-const TASK_START = /^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[.\]\s*/;
-
-/** Texts that may name the paper in a line: the anchor, the title as given and as in the note, author-year labels. */
-function nameCandidates(app: App, settings: PaperManagerPlugin["settings"], r: ImportResult): (string | RegExp)[] {
-	const paper = readPaper(app, r.file, settings);
-	const list: (string | RegExp)[] = [];
-	if (r.anchor && !/^https?:\/\//.test(r.anchor)) list.push(r.anchor);
-	if (r.input && !/^https?:\/\//.test(r.input)) list.push(r.input);
-	if (paper.title) list.push(paper.title);
-	const last = paper.authors[0] ? lastName(paper.authors[0]) : "";
-	if (last && paper.year) {
-		const name = last.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-		// "Lewis et al. (2020)", "Lewis et al., 2020", "Lewis and Smith 2020", "Lewis (2020, NeurIPS)"
-		list.push(new RegExp(`${name}(?:\\s+et\\s+al\\.?|\\s+(?:and|&)\\s+[\\p{L}'’-]+)?,?\\s*\\(?${paper.year}(?:,[^)]*)?\\)?`, "u"));
+/** Combine repeated lookups into one import, keeping every exact source span. */
+function groupMentions(mentions: Mention[], lines: NumberedLine[]) {
+	const byLine = new Map(lines.map((line) => [line.n, line]));
+	const grouped = new Map<string, { mention: Mention; occurrences: Occurrence[] }>();
+	const used = new Map<number, Set<number>>();
+	const frequencies = new Map<string, number>();
+	for (const m of mentions) {
+		const key = JSON.stringify([m.line, m.anchor]);
+		frequencies.set(key, (frequencies.get(key) ?? 0) + 1);
 	}
-	return list;
-}
-
-/** Position and text of the earliest candidate in line[from..] (case-insensitive for plain strings). */
-function earliest(line: string, from: number, candidates: (string | RegExp)[]): { index: number; text: string } | null {
-	let best: { index: number; text: string } | null = null;
-	const rest = line.slice(from);
-	for (const c of candidates) {
-		let index = -1;
-		let text = "";
-		if (typeof c === "string") {
-			if (c.length < 3) continue;
-			index = rest.toLowerCase().indexOf(c.toLowerCase());
-			text = index >= 0 ? rest.slice(index, index + c.length) : "";
-		} else {
-			const m = c.exec(rest);
-			if (m) {
-				index = m.index;
-				text = m[0];
-			}
+	for (const mention of mentions) {
+		const { line, anchor } = mention;
+		const key = (mention.identifier || mention.title || anchor || mention.citation || "").toLowerCase();
+		const entry = grouped.get(key) ?? { mention, occurrences: [] };
+		grouped.set(key, entry);
+		if (line === undefined || !anchor) continue;
+		const source = byLine.get(line);
+		if (!source) continue;
+		const { text } = source;
+		const taken = used.get(line) ?? new Set<number>();
+		used.set(line, taken);
+		for (let offset = text.indexOf(anchor); offset >= 0; offset = text.indexOf(anchor, offset + anchor.length)) {
+			const positions = Array.from({ length: anchor.length }, (_, i) => offset + i);
+			if (positions.some((pos) => taken.has(pos))) continue;
+			positions.forEach((pos) => taken.add(pos));
+			const external = source.external.get(offset);
+			entry.occurrences.push(external ? { line, offset: external.start, text: external.markdown } : { line, offset, text: anchor });
+			if ((frequencies.get(JSON.stringify([line, anchor])) ?? 0) > 1) break;
 		}
-		while (index >= 0 && insideLink(line, from + index)) index = -1; // already linked: ignore
-		if (index >= 0 && (!best || index < best.index || (index === best.index && text.length > best.text.length))) best = { index, text };
 	}
-	return best ? { index: from + best.index, text: best.text } : null;
+	return [...grouped.values()];
 }
 
-/** Links the paper name that starts a checklist item in place, or puts a link in front of the item text. */
-function linkAtTaskStart(line: string, start: number, candidates: (string | RegExp)[], link: (display: string) => string, fallback: string): string {
-	const hit = earliest(line, start, candidates);
-	if (hit && line.slice(start, hit.index).replace(/[\s*_~="“'‘]/g, "") === "") {
-		return line.slice(0, hit.index) + link(hit.text) + line.slice(hit.index + hit.text.length);
-	}
-	return line.slice(0, start) + `${link(fallback)}: ` + line.slice(start);
-}
-
-/** Links each anchor (first unlinked occurrence) to its note. Returns the number of links placed. */
-export async function linkMentions(
-	app: App,
-	settings: PaperManagerPlugin["settings"],
-	source: TFile,
-	results: ImportResult[],
+async function linkMentions(
+	app: App, settings: PaperManagerPlugin["settings"], source: TFile, original: string, results: ImportResult[],
 ): Promise<number> {
-	let placed = 0;
+	const edits = results.flatMap((r) => (r.occurrences ?? []).map((o) => ({ ...o, file: r.file })));
+	if (!edits.length) return 0;
 	await app.vault.process(source, (data) => {
+		if (data !== original) throw new Error("The note changed. Run Import papers mentioned in this note again to review the new positions.");
 		const lines = data.split("\n");
-		for (const r of results) {
-			const anchor = r.anchor;
-			if (!anchor) continue;
-			const isUrl = /^https?:\/\//.test(anchor);
-			for (let n = 0; n < lines.length; n++) {
-				const line = lines[n];
-				let i = line.indexOf(anchor);
-				while (i >= 0 && insideLink(line, i)) i = line.indexOf(anchor, i + 1);
-				if (i < 0) continue;
-				const task = TASK_START.exec(line);
-				// Checklist items count as paper items only when the link starts the item (checklist setting
-				// "start"). Then the paper's name that comes first in the item is linked — the title or an
-				// author-year label, whichever the item starts with; if neither does, the link goes in front.
-				if (task && settings.checklist.mode === "start") {
-					lines[n] = linkAtTaskStart(line, task[0].length, nameCandidates(app, settings, r), (display) =>
-						app.fileManager.generateMarkdownLink(r.file, source.path, undefined, display),
-						shortcut(readPaper(app, r.file, settings)) || r.file.basename,
-					);
-				} else {
-					const display = isUrl ? shortcut(readPaper(app, r.file, settings)) || r.file.basename : anchor;
-					const link = app.fileManager.generateMarkdownLink(r.file, source.path, undefined, display);
-					lines[n] = isUrl
-						? line.slice(0, i + anchor.length) + ` ${link}` + line.slice(i + anchor.length)
-						: line.slice(0, i) + link + line.slice(i + anchor.length);
+		// Work backwards so later replacements never shift an earlier previewed span.
+		edits.sort((a, b) => b.line - a.line || b.offset - a.offset);
+		for (const [i, { line, offset, text, file }] of edits.entries()) {
+			const before = lines[line].slice(0, offset);
+			const after = lines[line].slice(offset + text.length);
+			if (lines[line].slice(offset, offset + text.length) !== text) throw new Error("The proposed link no longer matches.");
+			const url = /^(?:!?\[[^\]]*\]\()?https?:\/\//i.test(text);
+			const display = url ? shortcut(readPaper(app, file, settings)) || file.basename : text;
+			const link = app.fileManager.generateMarkdownLink(file, source.path, undefined, display);
+			const task = /^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[.\]\s*/.exec(before);
+			if (task && settings.checklist.mode === "start" && edits[i + 1]?.line !== line) {
+				const prefix = before.slice(task[0].length);
+				if (!/\[\[|\]\(/.test(prefix) && (url || /[^\s*_~="“'‘]/.test(prefix))) {
+					const label = shortcut(readPaper(app, file, settings)) || file.basename;
+					const first = app.fileManager.generateMarkdownLink(file, source.path, undefined, label);
+					lines[line] = task[0] + first + ": " + prefix + text + after;
+					continue;
 				}
-				placed++;
-				break;
 			}
+			lines[line] = before + (url ? text + " " : "") + link + after;
 		}
 		return lines.join("\n");
 	});
-	return placed;
+	return edits.length;
 }
 
 /** Short text for a mention in the log. */
@@ -360,9 +338,9 @@ export async function importFromNote(plugin: PaperManagerPlugin, file: TFile): P
 		return;
 	}
 	const content = await app.vault.read(file);
-	const lines = unlinkedLines(app, plugin, file, content);
+	const lines = unlinkedLines(app, file, content);
 	if (lines.length === 0) {
-		new Notice("Every line of this note already links to a paper note.");
+		new Notice("No unlinked text to check.");
 		return;
 	}
 	const target = taskModel(plugin.settings);
@@ -382,21 +360,14 @@ export async function importFromNote(plugin: PaperManagerPlugin, file: TFile): P
 		if (i < chunks.length) {
 			const chunk = chunks[i];
 			const chars = chunk.reduce((n, l) => n + l.text.length, 0);
-			run.log(i, `${chunk.length} lines without a paper link (${chars.toLocaleString()} characters).`);
+			run.log(i, `${chunk.length} lines with unlinked text (${chars.toLocaleString()} characters).`);
 			const found = target ? await llmMentions(plugin, chunk, run.llm(i)) : heuristicMentions(chunk);
 			for (const m of found) run.log(i, `Mention: ${mentionLabel(m)}`);
 			perChunk[i] = found;
 			return { message: `${found.length} mention${found.length === 1 ? "" : "s"} found` };
 		}
-		mentions = perChunk.flat();
-		// The same anchor twice would be linked twice to the first occurrence; keep the first.
-		const seen = new Set<string>();
-		mentions = mentions.filter((m) => {
-			const key = (m.anchor || m.title || m.citation || "").toLowerCase();
-			if (seen.has(key)) return false;
-			seen.add(key);
-			return true;
-		});
+		const groups = groupMentions(perChunk.flat(), lines);
+		mentions = groups.map((group) => group.mention);
 		if (mentions.length === 0) {
 			run.log(
 				i,
@@ -425,6 +396,16 @@ export async function importFromNote(plugin: PaperManagerPlugin, file: TFile): P
 			},
 			(k) => run.entry(i, k, "running"),
 		);
+		// Preserve a bare source URL without appending another link on the next run.
+		const existingLinks = app.metadataCache.getFileCache(file)?.links ?? [];
+		candidates.forEach((c, i) => {
+			c.occurrences = groups[i].occurrences.filter(({ line, offset, text }) => {
+				if (!c.existing || !/^(?:!?\[[^\]]*\]\()?https?:\/\//i.test(text)) return true;
+				return !existingLinks.some((ref) => ref.position.start.line === line
+					&& ref.position.start.col === offset + text.length + 1
+					&& app.metadataCache.getFirstLinkpathDest(ref.link, file.path) === c.existing);
+			});
+		});
 		const identified = candidates.filter((c) => c.meta || c.existing).length;
 		return { message: `${identified} of ${candidates.length} identified` };
 	});
@@ -444,9 +425,8 @@ export async function importFromNote(plugin: PaperManagerPlugin, file: TFile): P
 		plugin.runImport({
 			candidates,
 			title: `Import papers from "${file.basename}"`,
-			folder: plugin.settings.import.noteFolder,
 			onFinished: async (results) => {
-				const placed = await linkMentions(app, plugin.settings, file, results);
+				const placed = await linkMentions(app, plugin.settings, file, content, results);
 				return `Linked ${placed} mention${placed === 1 ? "" : "s"} in "${file.basename}".`;
 			},
 		});
