@@ -225,6 +225,38 @@ test(async function noteMenu({ p, v, root, q, until, wait, check }) {
 	}
 });
 
+test(async function settingsSearch({ p, until, check }) {
+	const tab = p.settingTab;
+	if (typeof tab.update !== "function") return;
+	const previous = tab.activeTab;
+	try {
+		app.setting.open();
+		app.setting.openTabById(p.manifest.id);
+		await until(() => [...tab.containerEl.querySelectorAll(".pm-settings-pane")].some(el => el.offsetWidth));
+		const root = tab.containerEl;
+		const doc = root.ownerDocument;
+		const tabs = root.querySelectorAll(".pm-settings-tab");
+		check(tabs.length === 6, "All settings sections");
+		for (const button of tabs) {
+			button.click();
+			const visible = [...root.querySelectorAll(".pm-settings-pane")].filter(el => el.offsetWidth);
+			check(visible.length === 1 && visible[0].dataset.tab === button.dataset.tab, "Switch settings sections");
+		}
+		const search = doc.querySelector(".mod-settings input[type=search]");
+		search.focus();
+		search.value = "PDF storage";
+		search.dispatchEvent(new Event("input", { bubbles: true }));
+		const hit = () => [...doc.querySelectorAll(".setting-search-result-item")].find(el => el.innerText.includes("Import & BibTeX"));
+		await until(hit);
+		hit().click();
+		await until(() => tab.activeTab === "import" && tab.containerEl.innerText.includes("PDF storage"));
+	} finally {
+		app.setting.close();
+		tab.activeTab = previous;
+		await until(() => !tab.containerEl.isConnected);
+	}
+});
+
 test(async function storage({ p, v, root, q, wait, until, check }) {
 	await v.createFolder(root + "/Shared");
 	const pdf = await v.create(root + "/Shared/Paper.pdf", "%PDF-1.4");
@@ -232,7 +264,9 @@ test(async function storage({ p, v, root, q, wait, until, check }) {
 	const collision = await v.create(root + "/Paper.pdf", "keep");
 	const fm = () => app.metadataCache.getFileCache(note)?.frontmatter;
 	await until(() => fm()?.pdf);
-	const tab = p.settingTab;
+	// Exercise the pre-1.13 fallback independently of a closed settings popout.
+	const tab = Object.create(p.settingTab);
+	tab.containerEl = document.createElement("div");
 	for (const beside of [true, false]) {
 		tab.display();
 		const item = [...tab.containerEl.querySelectorAll(".setting-item")].find(el => el.querySelector(".setting-item-name")?.textContent === "PDF storage");

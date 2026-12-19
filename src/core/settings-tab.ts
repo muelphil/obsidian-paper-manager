@@ -1,5 +1,5 @@
 /** Settings UI. The data model and defaults live in settings.ts. */
-import { App, Notice, PluginSettingTab, SecretComponent, Setting, TFile, TFolder, normalizePath, setIcon } from "obsidian";
+import { App, Notice, PluginSettingTab, SecretComponent, Setting, type SettingDefinitionItem, TFile, TFolder, normalizePath, setIcon } from "obsidian";
 import { createPromptFile } from "../features/summarizer/prompt-file";
 import { PdfStorageModal } from "./pdf-storage";
 import { addPanels } from "../features/panels";
@@ -29,6 +29,16 @@ function list(value: string): string[] {
 		.filter(Boolean);
 }
 
+// Search indexes the six sections without creating any controls or reading the vault.
+const TABS: [string, string, string[]][] = [
+	["general", "General", ["paper tag", "open papers", "hidden tags", "tag colors", "date format", "action bar", "properties", "metadata", "callout"]],
+	["table", "Table & collections", ["paper subfolders", "ignored folders", "sidebar panels", "statuses", "saved views"]],
+	["import", "Import & BibTeX", ["folder for new notes", "download PDFs", "PDF storage", "institutional access proxy", "note template", "file name", "API keys", "OpenAlex", "Semantic Scholar", "Crossref", "citekey pattern"]],
+	["ai", "AI models", ["LLM endpoints", "summarizer", "instructions", "temperature", "semantic search", "embedding model", "reranker", "index"]],
+	["notes", "Notes, links & export", ["checklists", "checkboxes", "paper search", "citation trigger", "export templates"]],
+	["integrations", "PDF & MCP", ["citation popover", "MCP server", "port", "access token", "client configuration"]],
+];
+
 export class PaperManagerSettingTab extends PluginSettingTab {
 	constructor(
 		app: App,
@@ -40,39 +50,73 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 	/** Tab shown when the settings are (re)rendered. */
 	activeTab = "general";
 
+	getSettingDefinitions(): SettingDefinitionItem[] {
+		return [
+			{
+				type: "group",
+				cls: "pm-settings-tabs",
+				items: TABS.map(([id, name, aliases]) => ({
+					name, aliases,
+					render: (setting: Setting) => {
+						const row = setting.settingEl;
+						row.empty();
+						this.tabButton(row, id, name);
+						// Obsidian focuses the matching setting after a global search.
+						row.addEventListener("focus", () => this.activate(id));
+					},
+				})),
+			},
+			{
+				name: "Paper Manager++",
+				searchable: false,
+				render: (setting) => {
+					setting.settingEl.addClass("pm-settings-body");
+					this.renderPanes(setting.settingEl);
+				},
+			},
+		];
+	}
+
+	/** Fallback for Obsidian 1.11 and 1.12. Both layouts share the same controls. */
 	display(): void {
+		this.containerEl.empty();
+		const bar = this.containerEl.createDiv("pm-settings-tabs");
+		for (const [id, label] of TABS) this.tabButton(bar, id, label);
+		this.renderPanes(this.containerEl.createDiv("pm-settings-body"));
+	}
+
+	private tabButton(parent: HTMLElement, id: string, label: string): void {
+		const button = parent.createEl("button", { cls: "pm-settings-tab", text: label });
+		button.dataset.tab = id;
+		button.addEventListener("click", () => this.activate(id));
+	}
+
+	private activate(id: string): void {
+		this.activeTab = id;
+		this.containerEl.querySelectorAll<HTMLElement>(".pm-settings-tab").forEach((button) => {
+			button.toggleClass("is-active", button.dataset.tab === id);
+		});
+		this.containerEl.querySelectorAll<HTMLElement>(".pm-settings-pane").forEach((pane) => pane.toggle(pane.dataset.tab === id));
+	}
+
+	private refresh(): void {
+		const root = this.containerEl.querySelector<HTMLElement>(".pm-settings-body");
+		if (root) this.renderPanes(root);
+	}
+
+	private renderPanes(root: HTMLElement): void {
 		const settings = this.plugin.settings;
 		const save = () => this.plugin.saveSettings();
-		const root = this.containerEl;
-		const scroll = root.scrollTop;
+		const scroll = this.containerEl.scrollTop;
 		root.empty();
-
-		// Tabs: each section below renders into the pane of its tab.
-		const TABS: [string, string][] = [
-			["general", "General"],
-			["table", "Table & collections"],
-			["import", "Import & BibTeX"],
-			["ai", "AI models"],
-			["notes", "Notes, links & export"],
-			["integrations", "PDF & MCP"],
-		];
-		const bar = root.createDiv("pm-settings-tabs");
 		const panes: Record<string, HTMLElement> = {};
-		for (const [id, label] of TABS) {
-			const button = bar.createEl("button", { cls: "pm-settings-tab", text: label });
+		for (const [id] of TABS) {
 			const pane = root.createDiv("pm-settings-pane");
+			pane.dataset.tab = id;
 			panes[id] = pane;
-			const activate = () => {
-				this.activeTab = id;
-				bar.querySelectorAll(".pm-settings-tab").forEach((b) => b.removeClass("is-active"));
-				button.addClass("is-active");
-				Object.values(panes).forEach((p) => p.hide());
-				pane.show();
-			};
-			button.addEventListener("click", activate);
-			if (id === this.activeTab) window.setTimeout(activate, 0);
 		}
-		window.setTimeout(() => (root.scrollTop = scroll), 0);
+		this.activate(this.activeTab);
+		window.setTimeout(() => (this.containerEl.scrollTop = scroll), 0);
 		let containerEl = panes.general;
 
 		new Setting(containerEl)
@@ -197,7 +241,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 				b.setIcon("trash").setTooltip("Remove").onClick(async () => {
 					settings.pinnedCollections.remove(path);
 					await save();
-					this.display();
+					this.refresh();
 				}),
 			);
 		}
@@ -212,7 +256,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 				}
 				if (!settings.pinnedCollections.includes(path)) settings.pinnedCollections.push(path);
 				await save();
-				this.display();
+				this.refresh();
 			};
 			new Setting(containerEl)
 				.addText((t) => {
@@ -245,7 +289,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 				b.setIcon("trash").setTooltip("Stop ignoring").onClick(async () => {
 					settings.ignoredFolders.remove(path);
 					await save();
-					this.display();
+					this.refresh();
 				}),
 			);
 		}
@@ -260,7 +304,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 				}
 				if (!settings.ignoredFolders.includes(path)) settings.ignoredFolders.push(path);
 				await save();
-				this.display();
+				this.refresh();
 			};
 			new Setting(containerEl)
 				.addText((t) => {
@@ -369,7 +413,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 					if (i === 0) return;
 					[settings.statuses[i - 1], settings.statuses[i]] = [settings.statuses[i], settings.statuses[i - 1]];
 					await save();
-					this.display();
+					this.refresh();
 				})());
 				const del = tr.createEl("td").createSpan({ cls: "clickable-icon" });
 				setIcon(del, "trash");
@@ -377,7 +421,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 				del.addEventListener("click", () => void (async () => {
 					settings.statuses.splice(i, 1);
 					await save();
-					this.display();
+					this.refresh();
 				})());
 			});
 		}
@@ -386,7 +430,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 			b.setButtonText("Add status").onClick(async () => {
 				settings.statuses.push({ name: "new status", color: "", char: "", icon: "" });
 				await save();
-				this.display();
+				this.refresh();
 			}),
 		);
 		if (unused.length > 0) {
@@ -396,7 +440,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 					b.setButtonText("Add statuses found in vault").onClick(async () => {
 						for (const name of unused) settings.statuses.push({ name, color: "", char: "", icon: "" });
 						await save();
-						this.display();
+						this.refresh();
 					}),
 				);
 		}
@@ -446,7 +490,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 					b.setIcon("trash").setTooltip("Delete view").onClick(async () => {
 						settings.savedViews.splice(i, 1);
 						await save();
-						this.display();
+						this.refresh();
 					}),
 				);
 		});
@@ -454,7 +498,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 			b.setButtonText("Add view").onClick(async () => {
 				settings.savedViews.push({ name: "New view", icon: "bookmark", filter: emptyFilter() });
 				await save();
-				this.display();
+				this.refresh();
 			}),
 		);
 
@@ -484,7 +528,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("PDF storage")
 			.setDesc(imp.pdfBesideNote ? "Beside each paper note" : "Shared folder · " + (imp.pdfFolder || "Vault root"))
-			.addButton((b) => b.setButtonText("Change…").onClick(() => new PdfStorageModal(this.plugin, () => this.display()).open()));
+			.addButton((b) => b.setButtonText("Change…").onClick(() => new PdfStorageModal(this.plugin, () => this.refresh()).open()));
 		new Setting(containerEl)
 			.setName("Institutional access proxy")
 			.setDesc(
@@ -564,7 +608,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 					endpoint.models = [...new Set([...found, ...endpoint.models])].sort((a, b) => a.localeCompare(b));
 					await save();
 					if (notify) new Notice(`${endpoint.name || "Endpoint"}: ${found.length} model${found.length === 1 ? "" : "s"} found.`);
-					this.display();
+					this.refresh();
 				} catch (e) {
 					if (notify) new Notice(`Could not list models: ${e instanceof Error ? e.message : String(e)}`);
 				}
@@ -588,7 +632,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 					b.setIcon("trash").setTooltip("Remove endpoint").onClick(async () => {
 						settings.llm.endpoints.splice(i, 1);
 						await save();
-						this.display();
+						this.refresh();
 					}),
 				);
 			new Setting(containerEl)
@@ -615,14 +659,14 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 						if (!manual || endpoint.models.includes(manual)) return;
 						endpoint.models.push(manual);
 						await save();
-						this.display();
+						this.refresh();
 					}),
 				)
 				.addExtraButton((b) =>
 					b.setIcon("eraser").setTooltip("Clear the model list").onClick(async () => {
 						endpoint.models = [];
 						await save();
-						this.display();
+						this.refresh();
 					}),
 				);
 		});
@@ -636,7 +680,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 					models: [],
 				});
 				await save();
-				this.display();
+				this.refresh();
 			}),
 		);
 
@@ -774,12 +818,14 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 				b.setButtonText("Build index now").onClick(async () => {
 					b.setDisabled(true);
 					try {
-						const n = await this.plugin.embeddings.update((done, total) => b.setButtonText(`${done}/${total}`));
+						const n = await this.plugin.embeddings.update((done, total) => {
+							b.setButtonText(`${done}/${total}`);
+						});
 						new Notice(`Semantic index: ${n} paper${n === 1 ? "" : "s"} embedded, ${this.plugin.embeddings.size} in total.`);
 					} catch (e) {
 						new Notice(`Indexing failed: ${e instanceof Error ? e.message : String(e)}`);
 					}
-					this.display();
+					this.refresh();
 				}),
 			);
 
@@ -945,7 +991,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 					b.setIcon("trash").setTooltip("Remove").onClick(async () => {
 						settings.export.templates.splice(i, 1);
 						await save();
-						this.display();
+						this.refresh();
 					}),
 				);
 		});
@@ -956,7 +1002,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 					template: "{% for p in papers -%}\n- {{ p.link }}: {{ p.summary }}\n{% endfor -%}",
 				});
 				await save();
-				this.display();
+				this.refresh();
 			}),
 		);
 
@@ -987,7 +1033,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 					mcp.enabled = v;
 					await save();
 					this.plugin.mcp.restart();
-					window.setTimeout(() => this.display(), 300);
+					window.setTimeout(() => this.refresh(), 300);
 				}),
 			);
 		new Setting(containerEl).setName("Port").addText((t) =>
@@ -1001,7 +1047,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 		)
 			.addButton((b) => b.setButtonText("Restart server").onClick(() => {
 				this.plugin.mcp.restart();
-				window.setTimeout(() => this.display(), 300);
+				window.setTimeout(() => this.refresh(), 300);
 			}));
 		new Setting(containerEl)
 			.setName("Access token")
@@ -1065,11 +1111,11 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 		const useBuiltIn = async () => {
 			sum.promptPath = "";
 			await this.plugin.saveSettings();
-			this.display();
+			this.refresh();
 		};
 		const create = async () => {
 			await createPromptFile(this.plugin);
-			this.display();
+			this.refresh();
 		};
 		const setting = new Setting(containerEl).setName("Instructions");
 		if (!path) {
@@ -1096,7 +1142,7 @@ export class PaperManagerSettingTab extends PluginSettingTab {
 					sum.promptPath = v.trim();
 					await this.plugin.saveSettings();
 				});
-				t.inputEl.addEventListener("change", () => this.display());
+				t.inputEl.addEventListener("change", () => this.refresh());
 			});
 	}
 }
