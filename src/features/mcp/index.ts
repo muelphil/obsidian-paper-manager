@@ -22,6 +22,7 @@ interface RpcRequest {
 
 export class McpServer {
 	private server: import("http").Server | null = null;
+	private generation = 0;
 
 	constructor(private plugin: PaperManagerPlugin) {}
 
@@ -65,9 +66,18 @@ export class McpServer {
 	}
 
 	start(): void {
-		if (this.server || !Platform.isDesktopApp) return;
+		if (!Platform.isDesktop || !Platform.isDesktopApp || this.server) return;
+		const generation = ++this.generation;
+		void import("http").then((http) => {
+			// A restart or plugin unload can happen while the module is loading.
+			if (generation === this.generation) this.listen(http);
+		}).catch((e: unknown) => {
+			if (generation === this.generation) new Notice(`Could not start MCP server: ${e instanceof Error ? e.message : String(e)}`);
+		});
+	}
+
+	private listen(http: typeof import("http")): void {
 		const { port, tokenSecret } = this.plugin.settings.mcp;
-		const http = require("http") as typeof import("http");
 		const server = http.createServer((req, res) => {
 			const send = (status: number, body?: unknown) => {
 				res.writeHead(status, { "Content-Type": "application/json" });
@@ -102,6 +112,7 @@ export class McpServer {
 			req.on("end", () => void answer());
 		});
 		server.on("error", (e: Error) => {
+			if (this.server !== server) return;
 			console.error("Paper Manager++: MCP server error", e);
 			new Notice(`Paper Manager++ MCP server: ${e.message}`);
 			this.server = null;
@@ -111,6 +122,7 @@ export class McpServer {
 	}
 
 	stop(): void {
+		this.generation++;
 		this.server?.close();
 		this.server = null;
 	}

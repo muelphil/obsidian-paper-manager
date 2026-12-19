@@ -35,6 +35,9 @@ const context = await esbuild.context({
 	bundle: true,
 	external: ["obsidian", "electron", "@codemirror/*", "@lezer/*", ...builtinModules],
 	format: "cjs",
+	// Obsidian resolves desktop modules through its CommonJS loader. Native import()
+	// in the renderer cannot resolve Node built-ins such as the MCP server's http.
+	supported: { "dynamic-import": false },
 	target: "es2020",
 	logLevel: "info",
 	sourcemap: prod ? false : "inline",
