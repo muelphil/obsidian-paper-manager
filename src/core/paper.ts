@@ -36,7 +36,7 @@ export function toText(value: unknown): string {
 	return Object.prototype.toString.call(value);
 }
 
-function readProp(fm: Frontmatter | undefined, spec: string): unknown {
+export function readProp(fm: Frontmatter | undefined, spec: string): unknown {
 	if (!fm) return undefined;
 	for (const key of propKeys(spec)) {
 		const value = fm[key];

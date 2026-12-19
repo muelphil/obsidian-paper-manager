@@ -36,6 +36,8 @@ export class LibraryIndex {
 				if (ARXIV_ID.test(id.trim())) this.byArxiv.set(arxivBase(id), file);
 				else if (/^10\.\d{4,9}\//.test(id.trim())) this.byDoi.set(id.trim().toLowerCase(), file);
 			}
+			const doiUrl = /doi\.org\/(10\.\d{4,9}\/[^?#\s]+)/i.exec(paper.url);
+			if (doiUrl) this.byDoi.set(doiUrl[1].toLowerCase(), file);
 			const arxivUrl = /arxiv\.org\/(?:abs|pdf)\/([^\s?#]+?)(?:\.pdf)?$/i.exec(paper.url);
 			if (arxivUrl) this.byArxiv.set(arxivBase(arxivUrl[1]), file);
 			const title = normalizeTitle(paper.title);
@@ -390,6 +392,7 @@ export async function resolveBibtex(
 
 /** Something that names a paper inside a note: the exact text to link, plus what is known about it. */
 export interface Mention {
+	line?: number;
 	/** Exact text in the note that becomes the link's display text (or, for URLs, gets a link appended). */
 	anchor: string;
 	title?: string;

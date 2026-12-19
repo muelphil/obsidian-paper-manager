@@ -16,10 +16,15 @@ links depending on your vault settings.
 
 ## Adding a PDF to a paper
 
-- Drop a PDF on the paper's row in the [paper table](paper-table.md),
+- Choose **Attach PDF** in a paper note that has no available PDF,
+- drop a PDF on the paper's row in the [paper table](paper-table.md),
 - drop it into the open paper note,
 - or use the drop field in step 4 of the [import](import.md), which matches many PDFs to
   their papers at once.
+
+If a PDF is already linked, **Cancel** leaves it unchanged. **Replace link** makes the new PDF primary.
+**Keep both** also saves the previous link in `additionalPDFs`. Both options leave the previous file
+in the vault.
 
 ## Reading side by side
 

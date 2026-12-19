@@ -9,6 +9,7 @@
  */
 import { markAi } from "../../core/ai-gate";
 import { Keymap, MarkdownView, Menu, TFile, debounce } from "obsidian";
+import { attachPdf } from "../../core/attach-pdf";
 import { copyReferences, openSideBySide, setRating } from "../../core/actions";
 import { addPaperActions } from "../../core/paper-menu";
 import { renderStatusControl } from "../../core/status";
@@ -39,12 +40,24 @@ export function registerNoteBar(plugin: PaperManagerPlugin): void {
 		renderStars(bar, paper.rating, (rating) => void setRating(app, settings, file, rating));
 
 		bar.createDiv("pm-note-bar-separator");
+		const attached = resolvePdf(app, paper);
 		iconButton(
 			bar,
-			paper.pdfLink ? "columns-2" : "file-question",
-			paper.pdfLink ? "Open PDF and note side by side" : "No PDF linked",
-			() => void openSideBySide(app, paper),
-			"PDF",
+			attached ? "columns-2" : "file-plus",
+			attached ? "Open PDF and note side by side" : "Attach a PDF to this paper",
+			() => {
+				if (resolvePdf(app, paper)) {
+					void openSideBySide(app, paper);
+					return;
+				}
+				const input = createEl("input", { type: "file", attr: { accept: "application/pdf,.pdf" } });
+				input.addEventListener("change", () => {
+					const pdf = input.files?.[0];
+					if (pdf) void attachPdf(app, settings, file, pdf);
+				});
+				input.click();
+			},
+			attached ? "PDF" : "Attach PDF",
 		);
 		iconButton(
 			bar,

@@ -40,7 +40,7 @@ export async function openSideBySide(app: App, paper: Paper): Promise<void> {
 	const pdf = resolvePdf(app, paper);
 	if (!pdf) {
 		new Notice(paper.pdfLink ? `PDF not found: ${paper.pdfLink}` : "This paper has no PDF.");
-		await app.workspace.getLeaf("tab").openFile(paper.file);
+		if (app.workspace.getActiveFile() !== paper.file) await app.workspace.getLeaf("tab").openFile(paper.file);
 		return;
 	}
 	// An existing "PDF left, note right" arrangement is reused instead of splitting again.

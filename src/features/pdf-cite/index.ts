@@ -10,7 +10,9 @@
  */
 import { MarkdownView, Notice, TFile, setIcon } from "obsidian";
 import { openSideBySide } from "../../core/actions";
-import { isPaper, readPaper } from "../../core/paper";
+import { extractReferences } from "../import/parse";
+import { emptyMetadata } from "../import/types";
+import { isPaper, readPaper, resolvePdf } from "../../core/paper";
 import type PaperManagerPlugin from "../../main";
 import { LibraryIndex, resolveCitations } from "../import/resolve";
 import { normalizeTitle } from "../import/similarity";
@@ -19,6 +21,18 @@ import { type PdfDocument, bibliographyEntry, isCitationDest } from "./bibliogra
 
 /** A paper in the vault whose title occurs in the reference text. */
 function findInLibrary(plugin: PaperManagerPlugin, reference: string): TFile | null {
+	const ids = extractReferences(reference);
+	if (ids.length) {
+		const library = new LibraryIndex(plugin.app, plugin.settings);
+		for (const { sourceId, id } of ids) {
+			const meta = emptyMetadata(sourceId);
+			if (sourceId === "doi") meta.doi = id;
+			else if (sourceId === "arxiv") meta.arxivId = id;
+			else continue;
+			const file = library.find(meta);
+			if (file) return file;
+		}
+	}
 	const ref = normalizeTitle(reference);
 	let best: TFile | null = null;
 	let bestLength = 0;
@@ -40,7 +54,7 @@ export async function importReference(plugin: PaperManagerPlugin, reference: str
 		applyApiKeys(plugin.app, plugin.settings);
 		const candidates = await resolveCitations([reference], new LibraryIndex(plugin.app, plugin.settings), () => undefined);
 		notice.hide();
-		plugin.runImport({ candidates, title: "Import cited paper", folder: plugin.settings.import.noteFolder });
+		plugin.runImport({ candidates, title: "Import cited paper" });
 	} catch (e) {
 		notice.hide();
 		new Notice(`Lookup failed: ${e instanceof Error ? e.message : String(e)}`);
@@ -65,7 +79,8 @@ function actions(plugin: PaperManagerPlugin, parent: HTMLElement, reference: str
 	if (existing) {
 		bar.createSpan({ cls: "pm-cite-known", text: "In your vault" });
 		button("file-text", "Open note", () => void plugin.app.workspace.getLeaf("split").openFile(existing), true);
-		button("columns-2", "Note + PDF", () => void openSideBySide(plugin.app, readPaper(plugin.app, existing, plugin.settings)));
+		const paper = readPaper(plugin.app, existing, plugin.settings);
+		if (resolvePdf(plugin.app, paper)) button("columns-2", "Note + PDF", () => void openSideBySide(plugin.app, paper));
 	} else {
 		button("download", "Import", () => void importReference(plugin, reference), true);
 	}
@@ -202,7 +217,7 @@ export function registerPdfCite(plugin: PaperManagerPlugin): void {
 					const text = (pop.innerText || "").replace(/\s+/g, " ").trim();
 					// Inside PDF++'s content element: the popover itself lays its children out in a row.
 					const content = pop.querySelector<HTMLElement>(":scope > div:not(.pm-cite-actions)") ?? pop;
-					if (text.length >= 20 && !pop.querySelector(".pm-cite-actions")) actions(plugin, content, text, () => undefined);
+					if ((text.length >= 20 || extractReferences(text).length) && !pop.querySelector(".pm-cite-actions")) actions(plugin, content, text, () => undefined);
 				}, 300);
 			}
 		}

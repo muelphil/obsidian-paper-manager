@@ -155,9 +155,12 @@ export function multiPdfDropZone(el: HTMLElement, targets: () => DropTarget[], o
 			const target = list[Number(select.value)];
 			if (!select.value || !target) return;
 			const replaced = await give(target, next.file, next.data);
-			if (replaced === null) return;
+			if (replaced === null) {
+				select.value = "";
+				return;
+			}
 			unmatched.shift();
-			drawNotice(replaced ? [`${next.file.name} replaced the PDF of "${target.label}"`] : []);
+			drawNotice(replaced ? [`${next.file.name} attached to "${target.label}"`] : []);
 			drawResult();
 			drawAssign();
 			onChange();
@@ -207,7 +210,7 @@ export function multiPdfDropZone(el: HTMLElement, targets: () => DropTarget[], o
 		} finally {
 			zone.removeClass("is-busy");
 			const warnings = [
-				replacedNames.length ? `Replaced the existing PDF of ${replacedNames.join(", ")}` : "",
+				replacedNames.length ? `Attached PDFs to ${replacedNames.join(", ")}` : "",
 				notPdf.length ? `Not a PDF: ${notPdf.join(", ")}` : "",
 				failed.length ? `Could not attach: ${failed.join(", ")}` : "",
 			].filter(Boolean);
