@@ -14,8 +14,10 @@ menu entries are dimmed; clicking one explains what is missing and opens the AI 
   stops with an error.
 - **Empty notes** get the summary directly. **Notes with content** get a review dialog: discard, copy,
   append or replace.
-- **Built-in instructions** produce a summary callout, bibliographic information, key concepts,
-  methodology, findings and contributions, and limitations.
+- **Built-in instructions** start with a short summary callout highlighting the question and main
+  finding. The note includes bibliographic information, key concepts where useful, a step-by-step
+  methodology, findings and contributions, and limitations. A **Research Opportunities** section
+  appears only when the evidence suggests a specific follow-up study.
 - **Your own instructions**: Settings → AI models → *Instructions* → *Create prompt note* makes an editable
   copy of the built-in text, or point *Or use an existing note* to any note. Its frontmatter is ignored;
   `{{pdf_markdown}}` marks where the paper text goes.
