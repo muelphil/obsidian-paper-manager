@@ -6,6 +6,7 @@ test(async function input({ p, v, root, q, wait, until, close, check }) {
 		await v.createFolder(path);
 		p.settings.pinnedCollections.push(path);
 	}
+	p.settings.import.noteFolder = root + "/Group1";
 	p.runImport({ folder: root + "/Group3" });
 	const modal = q(".pm-import-modal");
 	check(!modal.innerText.includes("Recognized") && !modal.innerText.includes("Download PDFs"), "Verbose input");
@@ -43,6 +44,7 @@ test(async function selection({ p, v, root, q, until, close, check }) {
 	const action = () => q(".pm-import-buttons button:last-child");
 	p.runImport({ candidates: [row(missing), row(full), row(null, "new"), row(null, "error"), { state: "notfound", input: "missing" }] });
 	const [all, first, complete, fresh, error, absent] = box();
+	check(q(".pm-import-modal").innerText.includes("1 missing PDF for existing papers"), "Mixed selection PDF task");
 	check(all.checked && first.checked && fresh.checked && !first.disabled, "Eligible rows");
 	check(complete.disabled && error.disabled && absent.disabled, "Locked rows");
 	first.click();
@@ -72,7 +74,11 @@ test(async function previewAndMissingPdfs({ p, v, root, q, until, check }) {
 	});
 	const local = { ...row("Local"), localPdf: { name: "Local.pdf", data: new TextEncoder().encode("%PDF-1.4").buffer } };
 	p.runImport({ folder: root, candidates: [local, row("Missing")] });
-	q(".pm-import-expand").click();
+	check(q(".pm-import-modal").innerText.includes(root + "/Papers"), "Final folder preview");
+	const expand = q(".pm-import-expand");
+	check(expand.tagName === "BUTTON" && expand.getAttribute("aria-expanded") === "false", "Focusable chevron");
+	expand.click();
+	check(expand.getAttribute("aria-expanded") === "true", "Expanded state");
 	const border = getComputedStyle(q(".pm-import-abstract"));
 	check(border.borderTopLeftRadius === "0px" && border.borderBottomLeftRadius === "0px", "Abstract corners");
 	for (const cell of [q(".pm-import-source"), q(".pm-import-badge").parentElement]) {
@@ -200,7 +206,7 @@ test(async function settingsSearch({ p, until, wait, check }) {
 		await until(hit);
 		await wait(250);
 		hit().click();
-		await until(() => tab.activeTab === "import" && tab.containerEl.innerText.includes("PDF storage"));
+		await until(() => tab.activeTab === "import" && tab.containerEl.querySelector(".pm-setting-match .setting-item-name")?.textContent === "PDF storage");
 	} finally {
 		app.setting.close();
 		tab.activeTab = previous;
