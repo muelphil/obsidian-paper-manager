@@ -82,6 +82,7 @@ const STATE_LABEL: Record<CandidateState, string> = {
 
 const ITEM_ICON: Record<ItemState, string> = {
 	pending: "circle",
+	review: "file-pen",
 	running: "loader",
 	done: "check",
 	failed: "x",

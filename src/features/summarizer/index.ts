@@ -19,6 +19,7 @@ import { arxivFullText, arxivIdOf, arxivRecord, monthsBetween } from "./arxiv-te
 import { DEFAULT_INSTRUCTIONS, buildMessages, cleanAnswer, instructionsFromFile } from "./prompt";
 
 interface Review {
+	item: number;
 	file: TFile;
 	markdown: string;
 }
@@ -69,28 +70,52 @@ async function writeSummary(
 class ReviewModal extends Modal {
 	private index = 0;
 	private renderer = new Component();
+	private resume: HTMLElement;
+	private saving = false;
 
 	constructor(
 		private plugin: PaperManagerPlugin,
 		private reviews: Review[],
+		private job: Job,
 	) {
 		super(plugin.app);
 		this.modalEl.addClass("pm-import-modal");
+		this.resume = plugin.addStatusBarItem();
+		this.resume.addClass("mod-clickable", "pm-review-resume");
+		this.resume.addEventListener("click", () => {
+			if (!this.saving && !this.modalEl.isConnected) this.open();
+		});
 	}
 
 	onOpen(): void {
+		this.resume.hide();
 		this.renderer.load();
 		this.render();
 	}
 
 	onClose(): void {
 		this.renderer.unload();
+		this.updateResume();
 		this.contentEl.empty();
 	}
 
-	private next(): void {
+	private updateResume(): void {
+		const left = this.reviews.length - this.index;
+		if (!left) this.resume.remove();
+		else {
+			this.resume.setText(`Review ${left} pending summar${left === 1 ? "y" : "ies"}`);
+			this.resume.show();
+		}
+	}
+
+	private next(written: boolean): void {
+		const item = this.job.items[this.reviews[this.index].item];
+		item.state = written ? "done" : "skipped";
+		item.message = written ? "written after review" : "draft discarded";
+		this.job.trigger("update");
 		this.index++;
-		if (this.index >= this.reviews.length) this.close();
+		if (!this.modalEl.isConnected) this.updateResume();
+		else if (this.index >= this.reviews.length) this.close();
 		else this.render();
 	}
 
@@ -106,11 +131,19 @@ class ReviewModal extends Modal {
 		void MarkdownRenderer.render(this.app, markdown, preview, file.path, this.renderer);
 
 		const apply = async (mode: "replace" | "append") => {
-			await writeSummary(this.plugin, file, markdown, mode);
-			this.next();
+			if (this.saving) return;
+			this.saving = true;
+			try {
+				await writeSummary(this.plugin, file, markdown, mode);
+				this.next(true);
+			} catch (e) {
+				new Notice(String(e));
+			} finally {
+				this.saving = false;
+			}
 		};
 		new Setting(this.contentEl)
-			.addButton((b) => b.setButtonText("Discard").onClick(() => this.next()))
+			.addButton((b) => b.setButtonText("Discard").onClick(() => { if (!this.saving) this.next(false); }))
 			.addButton((b) =>
 				b.setButtonText("Copy").onClick(async () => {
 					await navigator.clipboard.writeText(markdown);
@@ -217,8 +250,8 @@ export function summarizePapers(plugin: PaperManagerPlugin, files: TFile[]): voi
 			);
 
 			if (await hasBody(plugin, file)) {
-				reviews.push({ file, markdown: answer });
-				return { message: "ready for review (the note already has content)" };
+				reviews.push({ item: i, file, markdown: answer });
+				return { state: "review", message: "ready for review (the note already has content)" };
 			}
 			await writeSummary(plugin, file, answer, "replace");
 			const notes = [...warnings, truncated ? "paper text was cut off at the length limit" : ""].filter(Boolean);
@@ -231,9 +264,9 @@ export function summarizePapers(plugin: PaperManagerPlugin, files: TFile[]): voi
 	job.reopen = () => new JobModal(app, job, () => plugin.jobs.dismiss()).open();
 	job.on("finished", () => {
 		const done = job.items.filter((item) => item.state === "done").length;
-		new Notice(`Summaries: ${done} done${job.failed ? `, ${job.failed} failed (see the status bar entry)` : ""}.`);
+		new Notice(`Summaries: ${done} written, ${reviews.length} awaiting review${job.failed ? `, ${job.failed} failed (see the status bar entry)` : ""}.`);
 		if (!job.failed) plugin.jobs.dismiss();
-		if (reviews.length > 0) new ReviewModal(plugin, reviews).open();
+		if (reviews.length > 0) new ReviewModal(plugin, reviews, job).open();
 	});
 	plugin.jobs.start(job, { show: true });
 }

@@ -9,6 +9,7 @@ import type { ItemState, Job } from "./jobs";
 
 const ITEM_ICON: Record<ItemState, string> = {
 	pending: "circle",
+	review: "file-pen",
 	running: "loader",
 	done: "check",
 	failed: "x",
@@ -50,7 +51,7 @@ export class JobModal extends Modal {
 			bar.toggleClass("has-failed", count("failed") > 0);
 			summary.setText(
 				job.finished
-					? [`Finished in ${seconds(Date.now() - job.startedAt)}: ${count("done")} done`, count("failed") ? `${count("failed")} failed` : "", count("skipped") ? `${count("skipped")} skipped` : ""]
+					? [`Finished in ${seconds(Date.now() - job.startedAt)}: ${count("done")} ${count("review") ? "written" : "done"}`, count("review") ? `${count("review")} awaiting review` : "", count("failed") ? `${count("failed")} failed` : "", count("skipped") ? `${count("skipped")} skipped` : ""]
 							.filter(Boolean)
 							.join(", ") + "."
 					: `${job.cancelled ? "Stopping…" : "Working…"} ${job.completed} of ${total} · ${seconds(Date.now() - job.startedAt)}`,

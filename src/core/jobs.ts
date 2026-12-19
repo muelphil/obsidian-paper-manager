@@ -7,7 +7,7 @@ import { Events, Plugin, setIcon } from "obsidian";
 import type { ChatOptions, TraceLevel } from "./llm";
 import type { StreamProgress } from "./llm-stream";
 
-export type ItemState = "pending" | "running" | "done" | "failed" | "skipped";
+export type ItemState = "pending" | "running" | "review" | "done" | "failed" | "skipped";
 
 export interface LogLine {
 	/** Milliseconds since the job started. */

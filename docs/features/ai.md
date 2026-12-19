@@ -13,7 +13,8 @@ menu entries are dimmed; clicking one explains what is missing and opens the AI 
   used instead, with a warning. A summary is never written from the abstract alone: without full text it
   stops with an error.
 - **Empty notes** get the summary directly. **Notes with content** get a review dialog: discard, copy,
-  append or replace.
+  append or replace. If you close the dialog, click **Review pending summaries** in the status bar
+  to resume. Drafts are held in memory until you review them or the plugin reloads.
 - **Built-in instructions** start with a short summary callout highlighting the question and main
   finding. The note includes bibliographic information, key concepts where useful, a step-by-step
   methodology, findings and contributions, and limitations. A **Research Opportunities** section
@@ -56,6 +57,8 @@ you could turn a long Methods section into a checklist while keeping the rest of
 4. Review the rendered draft. **Try again** generates another version with the same instruction.
    **Discard** leaves the note alone. Only **Replace section** writes the draft into the note,
    including the heading and any subsections. The PDF and note properties stay unchanged.
+   If you edit the note during review, the plugin blocks replacement and keeps the draft visible.
+   Reopen the command to generate from the latest text.
 
 **What the model sees** depends on the available material. The [model for other tasks](../configuration/ai-models.md)
 receives your instruction, the selected section, the title, authors, year, abstract, the first 6,000
@@ -70,7 +73,8 @@ You can use this without a PDF. Check the draft against the paper before accepti
 - **Find papers in a note**: see [Papers mentioned in a note](note-import.md).
 
 Without a model, **Set a property…** writes the same value into all selected papers (for example
-`recommendedBy` → a name; list properties get the value added).
+`recommendedBy` → a name). The dialog previews replacements. List properties keep existing values.
+Leaving the value blank disables **Set**. To delete a scalar property, choose **Remove property**.
 
 ## Progress and logs
 

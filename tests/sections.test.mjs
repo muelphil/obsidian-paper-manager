@@ -48,6 +48,18 @@ test(async function addSection({ p, v, root, q, until, check, close }) {
 		await until(() => q(".pm-section-editor")?.innerText.includes("note changed"));
 		check(await v.read(note) === expected + "\nA later edit", "Reject stale insertion");
 		await close();
+		p.runRewriteSection(note);
+		await until(() => q(".suggestion-item"));
+		q(".suggestion-item").click();
+		await until(primary);
+		await preview();
+		const edited = (await v.read(note)).replace("## Methods\nA", "## Methods\nIntervening edit");
+		await v.modify(note, edited);
+		primary().click();
+		await until(() => q(".pm-section-editor [role=alert]"));
+		check(q(".pm-section-editor details")?.textContent.includes("Intervening edit"), "Show changed lines");
+		check(await v.read(note) === edited && q(".pm-review-preview"), "Protect intervening edits and keep the draft visible");
+		await close();
 	} finally {
 		server.close();
 	}

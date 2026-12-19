@@ -111,18 +111,22 @@ class TagReviewModal extends Modal {
 			.addButton((b) =>
 				b
 					.setButtonText("Add selected tags")
+					.setDisabled(!chosen.size)
 					.setCta()
 					.onClick(async () => {
-						if (chosen.size > 0) {
-							await editFrontmatter(this.app, file, (fm: Record<string, unknown>) => {
-								const key = writeKey(fm, this.plugin.settings.properties.tags);
-								const existing = Array.isArray(fm[key]) ? (fm[key] as unknown[]).map(toText) : fm[key] ? [toText(fm[key])] : [];
-								fm[key] = [...new Set([...existing, ...chosen])];
-							});
-						}
+						if (!chosen.size) return;
+						await editFrontmatter(this.app, file, (fm: Record<string, unknown>) => {
+							const key = writeKey(fm, this.plugin.settings.properties.tags);
+							const existing = Array.isArray(fm[key]) ? (fm[key] as unknown[]).map(toText) : fm[key] ? [toText(fm[key])] : [];
+							fm[key] = [...new Set([...existing, ...chosen])];
+						});
 						this.next();
 					}),
 			);
+		list.addEventListener("change", () => {
+			const add = this.contentEl.querySelector<HTMLButtonElement>("button.mod-cta");
+			if (add) add.disabled = !chosen.size;
+		});
 	}
 
 	private next(): void {
@@ -298,12 +302,12 @@ class SectionModal extends Modal {
 	private renderer = new Component();
 	private title = "Example";
 	private after = -1;
-	private original = "";
 
 	constructor(
 		private plugin: PaperManagerPlugin,
 		private file: TFile,
 		private section?: Section,
+		private original = "",
 	) {
 		super(plugin.app);
 		if (!section) this.instruction = "Use concrete examples from the paper to explain what the method does and how it works. Walk through the input, the steps and the outcome. Include only details supported by the paper.";
@@ -365,6 +369,7 @@ class SectionModal extends Modal {
 		this.contentEl.createDiv({ cls: "pm-import-wait", text: `Waiting for ${target.model}…` });
 		try {
 			const source = await app.vault.read(this.file);
+			if (this.section && source !== this.original) throw new Error("The note changed. Reopen Rewrite a section to use the latest text.");
 			const current = this.section
 				? source.split("\n").slice(this.section.start, this.section.end).join("\n")
 				: "";
@@ -421,17 +426,44 @@ class SectionModal extends Modal {
 							}
 							return;
 						}
-						const { start, end, heading } = this.section;
-						await this.app.vault.process(this.file, (data) => {
-							const lines = data.split("\n");
-							// Guard against edits made meanwhile: the heading must still be where it was.
-							if (!lines[start]?.includes(heading)) throw new Error("The note changed meanwhile; generate again.");
-							lines.splice(start, end - start, ...text.split("\n"), ...(end < lines.length ? [""] : []));
-							return lines.join("\n");
-						});
-						this.close();
+						const { start, end } = this.section;
+						let conflict: string | undefined;
+						b.setDisabled(true);
+						try {
+							await this.app.vault.process(this.file, (data) => {
+								if (data !== this.original) {
+									conflict = data;
+									throw new Error("The note changed. Your draft is still here. Reopen Rewrite a section to use the latest text.");
+								}
+								const eol = data.includes("\r\n") ? "\r\n" : "\n";
+								const lines = data.split(eol);
+								lines.splice(start, end - start, ...text.split(/\r?\n/), ...(end < lines.length ? [""] : []));
+								return lines.join(eol);
+							});
+							this.close();
+						} catch (e) {
+							this.contentEl.createEl("p", { text: e instanceof Error ? e.message : String(e), attr: { role: "alert" } });
+							if (conflict !== undefined) this.showChanges(conflict);
+						}
 					}),
 			);
+	}
+
+	private showChanges(current: string): void {
+		const before = this.original.split("\n");
+		const after = current.split("\n");
+		let start = 0;
+		while (start < before.length && before[start] === after[start]) start++;
+		while (before.length > start && after.length > start && before[before.length - 1] === after[after.length - 1]) {
+			before.pop();
+			after.pop();
+		}
+		const changes = this.contentEl.createEl("details");
+		changes.createEl("summary", { text: `Show changes from line ${start + 1}` });
+		for (const [label, lines] of [["Before", before], ["Now", after]] as const) {
+			changes.createEl("strong", { text: label });
+			changes.createEl("pre", { text: lines.slice(start).join("\n") || "(empty)" });
+		}
 	}
 
 	private async insert(text: string): Promise<void> {
@@ -456,13 +488,14 @@ export function addSection(plugin: PaperManagerPlugin, file: TFile): void {
 
 export async function rewriteSection(plugin: PaperManagerPlugin, file: TFile): Promise<void> {
 	if (!requireModel(plugin)) return;
-	const lineCount = (await plugin.app.vault.cachedRead(file)).split("\n").length;
+	const original = await plugin.app.vault.read(file);
+	const lineCount = original.split("\n").length;
 	const sections = sectionsOf(plugin.app, file, lineCount);
 	if (sections.length === 0) {
 		new Notice("This note has no headings to rewrite.");
 		return;
 	}
-	new SectionPicker(plugin.app, sections, (s) => new SectionModal(plugin, file, s).open()).open();
+	new SectionPicker(plugin.app, sections, (s) => new SectionModal(plugin, file, s, original).open()).open();
 }
 
 export function registerLlmTools(plugin: PaperManagerPlugin): void {

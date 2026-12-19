@@ -1,7 +1,7 @@
 /**
  * "Set a property": writes the same value into a property of many papers at once (no LLM),
  * e.g. recommendedBy = "Anna" for a selection. List properties get the value added; other
- * properties are replaced. An empty value removes the property.
+ * properties are replaced. Removing a scalar property requires an explicit action.
  */
 import { editFrontmatter } from "./frontmatter";
 import { AbstractInputSuggest, App, Modal, Notice, Setting, TFile } from "obsidian";
@@ -86,25 +86,38 @@ export class SetPropertyModal extends Modal {
 		new Setting(this.contentEl).setName("Value").addText((t) => {
 			t.setPlaceholder("e.g. Anna");
 			new ListSuggest(this.app, t.inputEl, () => (this.property ? knownValues(this.app, this.property) : []));
-			t.onChange((v) => (this.value = v));
+			t.onChange((v) => {
+				this.value = v;
+				updateHint();
+			});
 			t.inputEl.addEventListener("keydown", (evt) => {
 				if (evt.key === "Enter" && !evt.isComposing) void this.apply();
 			});
 		});
+		const actions = new Setting(this.contentEl);
+		const remove = actions.controlEl.createEl("button");
+		const set = actions.controlEl.createEl("button", { text: "Set", cls: "mod-cta" });
+		remove.addEventListener("click", () => void this.apply(true));
+		set.addEventListener("click", () => void this.apply());
 		const updateHint = () => {
-			hint.setText(
-				!this.property
-					? "Writes the same value into every selected paper."
-					: isListProperty(this.app, this.files, this.property)
-						? `"${this.property}" is a list: the value is added to it. An empty value changes nothing.`
-						: `Replaces "${this.property}" in every selected paper. An empty value removes it.`,
-			);
+			const key = this.property;
+			const value = this.value.trim();
+			const list = !!key && isListProperty(this.app, this.files, key);
+			const values = this.files.map((file) => this.app.metadataCache.getFileCache(file)?.frontmatter?.[key] as unknown);
+			const existing = values.filter((v) => v !== undefined);
+			const replaced = existing.filter((v) => v !== value).length;
+			set.disabled = !key || !value;
+			remove.toggle(!list && !!key && !value && !!existing.length);
+			remove.setText(`Remove property from ${existing.length} paper${existing.length === 1 ? "" : "s"}`);
+			hint.setText(!key ? "Choose a property."
+				: list ? "Enter a value to add to the list. Existing entries are kept."
+				: !value ? `${existing.length} of ${n} papers have this property. Enter a value to set it.`
+				: `Replaces ${replaced} existing values and adds the property to ${n - existing.length} papers.`);
 		};
 		updateHint();
-		new Setting(this.contentEl).addButton((b) => b.setButtonText("Set").setCta().onClick(() => void this.apply()));
 	}
 
-	private async apply(): Promise<void> {
+	private async apply(remove = false): Promise<void> {
 		const property = this.property;
 		if (!property) {
 			new Notice("Enter a property name.");
@@ -112,10 +125,7 @@ export class SetPropertyModal extends Modal {
 		}
 		const value = this.value.trim();
 		const list = isListProperty(this.app, this.files, property);
-		if (list && !value) {
-			new Notice("Enter a value to add.");
-			return;
-		}
+		if (remove ? list || !!value : !value) return;
 		this.close();
 		let changed = 0;
 		for (const file of this.files) {
@@ -125,7 +135,7 @@ export class SetPropertyModal extends Modal {
 					const items: unknown[] = Array.isArray(current) ? current : current == null || current === "" ? [] : [current];
 					if (items.some((i) => String(i) === value)) return;
 					fm[property] = [...items, value];
-				} else if (!value) {
+				} else if (remove) {
 					if (!(property in fm)) return;
 					delete fm[property];
 				} else {
@@ -135,6 +145,6 @@ export class SetPropertyModal extends Modal {
 				changed++;
 			});
 		}
-		new Notice(`Set "${property}" in ${changed} of ${this.files.length} paper${this.files.length === 1 ? "" : "s"}.`);
+		new Notice(`${remove ? "Removed" : "Set"} "${property}" in ${changed} of ${this.files.length} paper${this.files.length === 1 ? "" : "s"}.`);
 	}
 }
