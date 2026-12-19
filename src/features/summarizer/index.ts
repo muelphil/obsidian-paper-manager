@@ -7,6 +7,7 @@
  */
 import { Component, MarkdownRenderer, Modal, Notice, Setting, TFile, getFrontMatterInfo, normalizePath } from "obsidian";
 import { setStatus } from "../../core/actions";
+import { destructiveButton } from "../../core/ui";
 import { JobModal } from "../../core/job-modal";
 import { Job } from "../../core/jobs";
 import { chat, resolveModel } from "../../core/llm";
@@ -117,7 +118,7 @@ class ReviewModal extends Modal {
 				}),
 			)
 			.addButton((b) => b.setButtonText("Append to note").onClick(() => void apply("append")))
-			.addButton((b) => b.setButtonText("Replace note content").setWarning().onClick(() => void apply("replace")));
+			.addButton((b) => destructiveButton(b).setButtonText("Replace note content").onClick(() => void apply("replace")));
 	}
 }
 

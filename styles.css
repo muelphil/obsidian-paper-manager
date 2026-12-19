@@ -821,6 +821,16 @@ textarea.pm-export-output {
 
 /* ---------- Settings tabs ---------- */
 
+.pm-settings-tabs .setting-items {
+	display: contents;
+}
+.setting-group.pm-settings-tabs .setting-items > .setting-item,
+.setting-group .setting-items > .setting-item.pm-settings-body {
+	display: block;
+	padding: 0;
+	border: none;
+	min-height: 0;
+}
 .pm-settings-tabs {
 	position: sticky;
 	top: calc(-1 * var(--size-4-8, 32px));
@@ -1367,8 +1377,9 @@ body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-icon > p > input
 }
 
 /* Paper count in menus ("Summarize (LLM)  4"): right-aligned, muted. */
-.menu-item-title:has(.pm-menu-count) {
+.pm-counted-title {
 	display: flex;
+	width: 100%;
 	gap: 12px;
 }
 .pm-menu-count {
@@ -1605,11 +1616,10 @@ body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-icon > p > input
 	color: var(--text-accent);
 	cursor: pointer;
 	text-decoration: underline;
-	text-decoration-color: color-mix(in srgb, var(--text-accent) 40%, transparent);
 	text-underline-offset: 2px;
 }
 .pm-inline-action:hover {
-	text-decoration-color: var(--text-accent);
+	color: var(--text-accent-hover);
 }
 .pm-inline-action.is-disabled {
 	color: var(--text-faint);

@@ -6,6 +6,15 @@
 - No telemetry, no account, no ads.
 - The plugin reads and writes only files inside your vault.
 
+## Vault and clipboard access
+
+The plugin lists vault files to find paper notes, collections and Bases, match citations, and keep
+links and reading checklists in sync. The **Ignored folders** setting excludes papers from the
+library. It does not prevent Obsidian from returning those paths or hide other notes that link to papers.
+
+Copy actions write to the system clipboard. These include copying references, exports, summaries,
+note links, job logs and MCP setup instructions. The plugin does not read your clipboard.
+
 ## Paper metadata and PDFs
 
 Used by [import](../features/import.md), *Find PDF & complete metadata*, citation popovers in PDFs and

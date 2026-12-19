@@ -6,6 +6,7 @@
  */
 import { App, Modal, Notice, Setting, TFile, getLinkpath } from "obsidian";
 import { isPaper, readPaper, resolvePdf } from "../../core/paper";
+import { destructiveButton } from "../../core/ui";
 import type PaperManagerPlugin from "../../main";
 
 const WIKILINK = /(!?)\[\[([^\]|#^]+)((?:[#^][^\]|]*)?)(?:\|([^\]]*))?\]\]/g;
@@ -77,9 +78,8 @@ class DeletePaperModal extends Modal {
 		new Setting(this.contentEl)
 			.addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()))
 			.addButton((b) =>
-				b
+				destructiveButton(b)
 					.setButtonText(pdf && !pdfShared ? "Delete note and PDF" : "Delete note")
-					.setWarning()
 					.onClick(async () => {
 						this.close();
 						let links = 0;

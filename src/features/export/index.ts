@@ -143,7 +143,7 @@ export class ExportModal extends Modal {
 			.setName("Template")
 			.setDesc("Add your own templates under Settings → Paper Manager++ → Export.")
 			.addDropdown((d) => {
-				this.templates.forEach((t, i) => d.addOption(String(i), t.name));
+				for (const [i, template] of this.templates.entries()) d.addOption(String(i), template.name);
 				d.setValue("0").onChange((v) => {
 					this.templateIndex = Number(v);
 					void this.update();

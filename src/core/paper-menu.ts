@@ -13,8 +13,9 @@ import { SetPropertyModal } from "./set-property";
 function counted(title: string, n: number): string | DocumentFragment {
 	if (n <= 1) return title;
 	const frag = createFragment();
-	frag.createSpan({ text: title });
-	frag.createSpan({ cls: "pm-menu-count", text: String(n) });
+	const label = frag.createSpan("pm-counted-title");
+	label.createSpan({ text: title });
+	label.createSpan({ cls: "pm-menu-count", text: String(n) });
 	return frag;
 }
 

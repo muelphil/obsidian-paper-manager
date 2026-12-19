@@ -475,9 +475,12 @@ export class ImportModal extends Modal {
 		const settings = this.plugin.settings;
 		const noteFolder = !s.collection || s.collection === settings.import.noteFolder ? s.collection : paperFolderOf(this.app, s.collection, settings);
 		const writer = new PaperWriter(this.app, this.plugin.settings);
-		s.results = s.candidates
-			.filter((c) => c.existing && (c.selected || s.onFinished))
-			.map((c) => ({ input: c.input, anchor: c.anchor, file: c.existing as TFile, created: false }));
+		s.results = [];
+		for (const c of s.candidates) {
+			if (c.existing instanceof TFile && (c.selected || s.onFinished)) {
+				s.results.push({ input: c.input, anchor: c.anchor, file: c.existing, created: false });
+			}
+		}
 
 		s.itemCandidates = selected;
 		const job = new Job(
