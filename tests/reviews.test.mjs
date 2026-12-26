@@ -41,6 +41,57 @@ test(async function resumeDraft({ p, v, root, q, until, check, close, wait }) {
 	}
 });
 
+test(async function queueSummaries({ p, v, root, q, until, check, close, wait }) {
+	const stream = "BT /F1 8 Tf 10 750 Td " + "(Synthetic paper content to exercise the summary queue.) Tj 0 -12 Td ".repeat(20) + "ET";
+	const body = [
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+		"<< /Length " + stream.length + " >>\nstream\n" + stream + "\nendstream",
+	].map((s, i) => (i + 1) + " 0 obj\n" + s + "\nendobj\n").join("");
+	const pdf = await v.create(root + "/Source.pdf", "%PDF-1.4\n" + body + "trailer\n<< /Size 6 /Root 1 0 R >>\n%%EOF");
+	const notes = [];
+	for (const name of ["A", "B", "C"]) notes.push(await v.create(root + "/" + name + ".md", "---\ntags: [" + root + "]\npdf: '[[" + pdf.path + "]]'\n---\n"));
+	await until(() => notes.every(n => app.metadataCache.getFileCache(n)?.frontmatter));
+	// Requests stay open until the test answers them.
+	const waiting = [];
+	const server = window.require("http").createServer((req, res) => { req.resume(); waiting.push(res); });
+	const answer = () => {
+		const res = waiting.shift();
+		res.writeHead(200, { "Content-Type": "text/event-stream" });
+		res.end("data: " + JSON.stringify({ choices: [{ delta: { content: "Queued summary" }, finish_reason: "stop" }] }) + "\n\ndata: [DONE]\n\n");
+	};
+	try {
+		await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+		p.settings.llm.endpoints = [{ id: "local", baseUrl: "http://127.0.0.1:" + server.address().port, models: ["mock"] }];
+		Object.assign(p.settings.summarizer, { model: "local::mock", promptPath: "", statusAfter: "", maxParallel: 2 });
+		p.runSummarize([notes[0]]);
+		const job = p.jobs.running;
+		await until(() => waiting.length === 1);
+		await close();
+		p.runSummarize([notes[1]]);
+		await until(() => waiting.length === 2);
+		p.runSummarize([notes[1], notes[2]]);
+		await wait(500);
+		check(p.jobs.running === job && job.items.length === 3, "Same job, no duplicate");
+		check(waiting.length === 2 && job.items[2].state === "pending", "Limit respected");
+		answer();
+		await until(() => job.items[2].state === "running" && waiting.length === 2);
+		answer();
+		answer();
+		await until(() => job.finished);
+		check(job.items.every(i => i.state === "done"), "All written");
+		for (const n of notes) check((await v.read(n)).includes("Queued summary"), "Summary in " + n.path);
+	} finally {
+		p.jobs.running?.stop();
+		server.closeAllConnections();
+		server.close();
+		if (q(".pm-job-modal")) await close();
+		await wait(200);
+	}
+});
+
 test(async function tagReview({ p, v, root, q, until, check, close }) {
 	const note = await v.create(root + "/A.md", "---\ntags: [" + root + "]\n---\n");
 	await until(() => app.metadataCache.getFileCache(note)?.frontmatter);

@@ -24,6 +24,7 @@ menu entries are dimmed; clicking one explains what is missing and opens the AI 
   `{{pdf_markdown}}` marks where the paper text goes.
 - **After summarizing**, the paper can get a status (*Status after summarizing*).
 - Several papers are summarized at once (the *at once* setting of the summarizer model).
+  Papers you summarize while others are still running join the same queue.
 
 ## Add a section
 

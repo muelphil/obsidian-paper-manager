@@ -155,10 +155,38 @@ class ReviewModal extends Modal {
 	}
 }
 
+interface QueuedPaper {
+	file: TFile;
+	target: NonNullable<ReturnType<typeof resolveModel>>;
+}
+
+/** The papers of each summary job, by item index; papers can be added while the job runs. */
+const queues = new WeakMap<Job, QueuedPaper[]>();
+
+/** Adds papers to the running summary job, except those it is still working on. */
+function addToQueue(plugin: PaperManagerPlugin, job: Job, queue: QueuedPaper[], papers: QueuedPaper[]): void {
+	if (job.cancelled) {
+		new Notice("The running summaries are being stopped. Try again in a moment.");
+		return;
+	}
+	const open = new Set(queue.filter((_, i) => ["pending", "running", "review"].includes(job.items[i].state)).map((q) => q.file));
+	const added = papers.filter((q) => !open.has(q.file));
+	if (!added.length) {
+		new Notice("Already in the summary queue.");
+		return;
+	}
+	queue.push(...added);
+	job.parallel = plugin.settings.summarizer.maxParallel;
+	job.add(added.map((q) => readPaper(plugin.app, q.file, plugin.settings).title));
+	new Notice(`Added ${added.length === 1 ? "1 paper" : `${added.length} papers`} to the running summaries.`);
+}
+
 export function summarizePapers(plugin: PaperManagerPlugin, files: TFile[]): void {
 	const { app, settings } = plugin;
 	if (files.length === 0) return;
-	if (plugin.jobs.running) {
+	const active = plugin.jobs.running;
+	const activeQueue = active ? queues.get(active) : undefined;
+	if (active && !activeQueue) {
 		new Notice("Another job is still running. Click its status bar entry to see it.");
 		return;
 	}
@@ -168,12 +196,18 @@ export function summarizePapers(plugin: PaperManagerPlugin, files: TFile[]): voi
 		return;
 	}
 
+	const queue = files.map((file) => ({ file, target }));
+	if (active && activeQueue) {
+		addToQueue(plugin, active, activeQueue, queue);
+		return;
+	}
+
 	const reviews: Review[] = [];
 	const job = new Job(
 		"Summarize",
 		files.map((f) => readPaper(app, f, settings).title),
 		async (i, running) => {
-			const file = files[i];
+			const { file, target } = queue[i];
 			const paper = readPaper(app, file, settings);
 			const pdf = resolvePdf(app, paper);
 			const fm = app.metadataCache.getFileCache(file)?.frontmatter;
@@ -258,6 +292,7 @@ export function summarizePapers(plugin: PaperManagerPlugin, files: TFile[]): voi
 			return { message: `written from ${source.startsWith("arXiv") ? "arXiv HTML" : "PDF"}${notes.length ? ` (${notes.join("; ")})` : ""}` };
 		},
 	);
+	queues.set(job, queue);
 	// Settings → Summarizer → Model: papers summarized at the same time.
 	job.parallel = settings.summarizer.maxParallel;
 	job.parallelUntil = files.length;

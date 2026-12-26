@@ -49,6 +49,8 @@ export function describeProgress(p: StreamProgress): string {
 /** Processes one item; the returned text is shown next to it. Throw to mark the item as failed. */
 export type JobWorker = (index: number, job: Job) => Promise<{ state?: ItemState; message?: string } | void>;
 
+const newItem = (label: string): JobItem => ({ label, state: "pending", message: "", log: [], live: "", started: null, ended: null });
+
 export class Job extends Events {
 	readonly items: JobItem[];
 	finished = false;
@@ -66,7 +68,7 @@ export class Job extends Events {
 		private worker: JobWorker,
 	) {
 		super();
-		this.items = labels.map((label) => ({ label, state: "pending", message: "", log: [], live: "", started: null, ended: null }));
+		this.items = labels.map(newItem);
 	}
 
 	get completed(): number {
@@ -152,16 +154,36 @@ export class Job extends Events {
 	parallel = 1;
 	parallelUntil = 0;
 
+	private next = 0;
+	private active = 0;
+	private parallelDone: () => void = () => undefined;
+
+	/** Starts waiting parallel items while there are free slots. */
+	private fill(): void {
+		while (this.active < Math.max(1, this.parallel) && this.next < Math.min(this.parallelUntil, this.items.length)) {
+			this.active++;
+			void this.runItem(this.next++).finally(() => {
+				this.active--;
+				this.fill();
+			});
+		}
+		if (this.active === 0) this.parallelDone();
+	}
+
+	/** Adds items to a running job whose items all run in parallel; free slots pick them up at once. */
+	add(labels: string[]): void {
+		this.items.push(...labels.map(newItem));
+		this.parallelUntil = this.items.length;
+		this.fill();
+		this.trigger("update");
+	}
+
 	async run(): Promise<void> {
-		const first = Math.min(this.parallelUntil, this.items.length);
-		let next = 0;
-		const lanes = Math.max(1, Math.min(this.parallel, first));
-		await Promise.all(
-			Array.from({ length: first ? lanes : 0 }, async () => {
-				while (next < first) await this.runItem(next++);
-			}),
-		);
-		for (let i = first; i < this.items.length; i++) await this.runItem(i);
+		await new Promise<void>((resolve) => {
+			this.parallelDone = resolve;
+			this.fill();
+		});
+		for (let i = this.next; i < this.items.length; i++) await this.runItem(i);
 		this.finished = true;
 		this.trigger("update");
 		this.trigger("finished");

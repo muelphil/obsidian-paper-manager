@@ -3,6 +3,7 @@ import { test } from "./vault.mjs";
 test(async function tables({ p, v, root, check, until, wait }) {
 	const leaves = [];
 	const orig = p.embeddings;
+	const getLeaves = app.workspace.getLeavesOfType;
 	try {
 		const note = await v.create(root + "/A.md", "---\ntags: [" + root + ",alpha_tag]\ntitle: First\n---");
 		await v.create(root + "/B.md", "---\ntags: [" + root + ",beta]\ntitle: Second\n---");
@@ -17,6 +18,8 @@ test(async function tables({ p, v, root, check, until, wait }) {
 			await leaf.openFile(await v.create(root + "/" + name + ".base", "filters:\n  and:\n    - file.ext == 'md' && file.inFolder('" + root + "')\nviews:\n  - type: paper-manager-table\n    name: Test\n    order:\n      - tags\n"));
 			await until(() => leaf.view.containerEl.querySelectorAll(".pm-view tbody tr").length === 2);
 		}
+		// Tables already open in the vault must not receive the test's filters.
+		app.workspace.getLeavesOfType = type => type === "bases" ? leaves : getLeaves.call(app.workspace, type);
 		await p.showPapersWithTag("alpha_tag");
 		await wait(400);
 		const roots = leaves.map(l => l.view.containerEl);
@@ -40,6 +43,7 @@ test(async function tables({ p, v, root, check, until, wait }) {
 		check(!input.value && active[0].querySelectorAll(".pm-view tbody tr").length === 2, "Discard stale results");
 	} finally {
 		p.embeddings = orig;
+		delete app.workspace.getLeavesOfType;
 		for (const leaf of leaves) leaf.detach();
 	}
 });
