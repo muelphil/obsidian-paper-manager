@@ -77,14 +77,17 @@ export class McpServer {
 	}
 
 	async start(): Promise<void> {
-		if (!Platform.isDesktop || !Platform.isDesktopApp || this.server) return;
-		const generation = ++this.generation;
-		await import("http").then((http) => {
-			// A restart or plugin unload can happen while the module is loading.
-			if (generation === this.generation) return this.listen(http);
-		}).catch((e: unknown) => {
-			if (generation === this.generation) new Notice(`Could not start MCP server: ${e instanceof Error ? e.message : String(e)}`);
-		});
+		if (this.server) return;
+		if (Platform.isDesktop) {
+			const generation = ++this.generation;
+			try {
+				const http = await import("http");
+				// A restart or plugin unload can happen while the module is loading.
+				if (generation === this.generation) await this.listen(http);
+			} catch (e) {
+				if (generation === this.generation) new Notice(`Could not start MCP server: ${e instanceof Error ? e.message : String(e)}`);
+			}
+		}
 	}
 
 	private listen(http: typeof import("http")): Promise<void> {

@@ -837,7 +837,17 @@ textarea.pm-export-output {
 	max-width: min(320px, 45vw);
 }
 .pm-settings-tabs .setting-items {
-	display: contents;
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	gap: 4px;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
 }
 .pm-settings-tabs + .setting-group > .setting-items {
 	background: transparent;
@@ -1310,7 +1320,6 @@ body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-styled > p > inp
 	transform: none;
 	-webkit-mask: none;
 	mask: none;
-	clip-path: none;
 }
 body .markdown-source-view.mod-cm6 .HyperMD-task-line.pm-paper-task.pm-task-styled input.task-list-item-checkbox[type="checkbox"]:checked,
 body .markdown-rendered li.task-list-item.pm-paper-task.pm-task-styled > input.task-list-item-checkbox[type="checkbox"]:checked,

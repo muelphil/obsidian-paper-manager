@@ -1,10 +1,10 @@
 /** Small UI building blocks shared by the base view and the note bar. */
-import { type ButtonComponent, setIcon, setTooltip } from "obsidian";
+import { type ButtonComponent, requireApiVersion, setIcon, setTooltip } from "obsidian";
 import type { PaperManagerSettings } from "./settings";
 
 /** Before Obsidian 1.13, destructive buttons used the mod-warning class. */
 export function destructiveButton(button: ButtonComponent): ButtonComponent {
-	if (typeof button.setDestructive === "function") return button.setDestructive().setCta();
+	if (requireApiVersion("1.13.0")) return button.setDestructive().setCta();
 	button.buttonEl.addClass("mod-warning");
 	return button;
 }
