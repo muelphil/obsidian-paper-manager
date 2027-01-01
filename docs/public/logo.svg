@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 66 462 416" role="img">
+  <title>Paper Manager++</title>
+  <path fill="#3d3a9c" transform="rotate(-16 256 560)" d="M152 84H336A34 34 0 0 1 370 118V404A34 34 0 0 1 336 438H152A34 34 0 0 1 118 404V118A34 34 0 0 1 152 84Z"/>
+  <path fill="#5f5bd0" transform="rotate(-5 256 560)" d="M152 84H336A34 34 0 0 1 370 118V404A34 34 0 0 1 336 438H152A34 34 0 0 1 118 404V118A34 34 0 0 1 152 84Z"/>
+  <path fill="#d3d1fb" transform="rotate(7 256 560)" d="M176 84H318L402 168V414A34 34 0 0 1 368 448H176A34 34 0 0 1 142 414V118A34 34 0 0 1 176 84Z"/>
+  <g transform="rotate(7 256 560)">
+    <path fill="#8985ea" d="M318 84V142A26 26 0 0 0 344 168H402Z"/>
+    <path fill="none" stroke="#3d3a9c" stroke-width="38" stroke-linecap="round" stroke-linejoin="round" d="M210 300L254 344L338 250"/>
+  </g>
+</svg>

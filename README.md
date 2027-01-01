@@ -4,7 +4,7 @@ Organize, import and summarize scientific papers in Obsidian. Each paper is a re
 properties; the plugin adds a reference manager around them, without a hidden database.
 
 **Documentation: [muelphil.github.io/obsidian-paper-manager](https://muelphil.github.io/obsidian-paper-manager/)**
-(source in [`docs/`](docs/README.md))
+(source in [`docs/`](docs/introduction.md))
 
 ## Features
 
@@ -43,7 +43,7 @@ Details: [Network use and privacy](docs/reference/privacy.md).
 npm install
 npm run dev     # build and watch
 npm run build   # production build
-npm run docs    # preview the documentation at http://localhost:4000
+npm run docs    # preview the documentation (run npm install in docs/ once)
 npm run lint    # the checks of the Obsidian community review
 npm run test:mcp  # MCP server test against a running Obsidian; with OPENAI_API_KEY and
                   # OPENAI_BASE_URL set, a model also answers through the tools

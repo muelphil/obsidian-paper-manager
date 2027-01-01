@@ -1,5 +1,7 @@
 # Importing papers
 
+![The import dialog, checking three papers](/screenshots/import.png)
+
 Click **+ Import** above the paper table, or run the command *Import papers*. The dialog has four steps.
 
 ## 1. Input

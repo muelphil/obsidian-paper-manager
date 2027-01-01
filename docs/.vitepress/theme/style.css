@@ -1,0 +1,51 @@
+/* The colors of the logo. */
+:root {
+    --vp-c-brand-1: #4b47b8;
+    --vp-c-brand-2: #5f5bd0;
+    --vp-c-brand-3: #5551c6;
+    --vp-c-brand-soft: rgb(95 91 208 / 0.12);
+    --vp-home-hero-name-color: #4b47b8;
+    --vp-sidebar-width: 292px;
+}
+
+.dark {
+    --vp-c-brand-1: #b0adf6;
+    --vp-c-brand-2: #918df0;
+    --vp-c-brand-3: #5f5bd0;
+    --vp-c-brand-soft: rgb(145 141 240 / 0.16);
+    --vp-home-hero-name-color: #b0adf6;
+}
+
+/* As wide as the cards below it. */
+.home-shot {
+    box-sizing: content-box;
+    max-width: 1152px;
+    margin: 0 auto 48px;
+    padding: 0 24px;
+}
+
+.home-shot img,
+.vp-doc img[src*="/screenshots/"] {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--vp-c-divider);
+    border-radius: 10px;
+}
+
+@media (min-width: 640px) {
+    .home-shot {
+        padding: 0 48px;
+    }
+}
+
+@media (min-width: 960px) {
+    .home-shot {
+        padding: 0 64px;
+    }
+
+    .VPHero .main,
+    .VPHero .main :is(.name, .text, .tagline) {
+        max-width: 900px;
+    }
+}

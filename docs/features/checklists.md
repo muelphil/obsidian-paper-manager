@@ -1,5 +1,7 @@
 # Reading checklists
 
+![A reading list whose checkboxes show the status of each paper](/screenshots/checklist.png)
+
 Tasks that link to a paper are tied to its status, so a reading list such as
 
 ```markdown

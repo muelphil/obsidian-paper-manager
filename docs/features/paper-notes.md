@@ -1,5 +1,7 @@
 # Paper notes
 
+![A paper note with its header, action bar and summary](/screenshots/note.png)
+
 ## Paper header
 
 Under the note title, a header shows the authors; venue, year, PDF and web link; and the tags. Click a tag

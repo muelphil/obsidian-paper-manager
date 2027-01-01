@@ -1,5 +1,7 @@
 # Paper table
 
+![The paper table with collections, ratings, statuses and tags](/screenshots/table.png)
+
 The paper table is a layout for [Obsidian Bases](https://help.obsidian.md/bases). It shows the papers of a
 base as a table built for reading lists.
 

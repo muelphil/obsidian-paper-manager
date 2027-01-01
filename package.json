@@ -11,7 +11,7 @@
 		"build": "tsc --noEmit --skipLibCheck && node esbuild.config.mjs production",
 		"typecheck": "tsc --noEmit --skipLibCheck",
 		"lint": "eslint .",
-		"docs": "npx --yes docsify-cli@4 serve docs --port 4000",
+		"docs": "npm --prefix docs run dev",
 		"test:mcp": "node tests/mcp.test.mjs"
 	},
 	"devDependencies": {

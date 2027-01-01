@@ -1,7 +1,4 @@
-# Paper Manager++
-
-Use **Search the docs** in the sidebar or press **Ctrl+K** (**Cmd+K** on Mac). Search for a command
-such as [Rewrite a section](features/ai.md#rewrite-a-section) and press **Enter** to open the first result.
+# What is Paper Manager++?
 
 **Organize, import and summarize scientific papers in Obsidian.**
 
@@ -34,7 +31,7 @@ table, the panels, BibTeX and export are all built from your notes.
 
 1. [Install the plugin](installation.md).
 2. [Set it up in five minutes](getting-started.md).
-3. Browse the [features](features/README.md).
+3. Browse the [features](features/index.md).
 
 AI features are optional and need an endpoint you configure yourself; see [AI models](configuration/ai-models.md).
 The plugin only goes online when you use a feature that needs it; see [Network use and privacy](reference/privacy.md).
